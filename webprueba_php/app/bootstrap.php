@@ -11,11 +11,14 @@ date_default_timezone_set('Europe/Madrid');
 
 const APP_NAME = 'Plan de recuperacion';
 // Claves y datos de conexion: en app/config.php (no se sube a git).
-if (!is_file(__DIR__ . '/config.php')) {
+// En el PC de desarrollo, app/config.local.php (si existe) tiene prioridad:
+// sirve para probar con un MySQL local. No subir config.local.php al servidor.
+$configFile = is_file(__DIR__ . '/config.local.php') ? __DIR__ . '/config.local.php' : __DIR__ . '/config.php';
+if (!is_file($configFile)) {
     http_response_code(500);
     exit('Falta app/config.php. Copia app/config.example.php como app/config.php y rellenalo.');
 }
-require __DIR__ . '/config.php';
+require $configFile;
 const DEFAULT_MAIL_FROM_NAME = APP_NAME;
 
 function env_value(string $name, string $default = ''): string

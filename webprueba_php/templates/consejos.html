@@ -1,33 +1,8 @@
-<!DOCTYPE HTML>
-<html lang="es" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
-<head>
-    <title>Consejos - Plan de recuperación</title>
-    <meta charset="utf-8" />
-    <meta name="description" content="Consejos y recomendaciones de la web." />
-    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
-    <link rel="stylesheet" href="/assets/css/main.css" />
-    <link rel="stylesheet" href="/assets/css/custom.css" />
-    <noscript><link rel="stylesheet" href="/assets/css/noscript.css" /></noscript>
-</head>
-<body class="is-preload">
-<div id="wrapper">
-    <header th:replace="~{fragments :: header('alt style2')}"></header>
-    <nav th:replace="~{fragments :: menu('consejos')}"></nav>
-
-    <section id="banner" class="style2">
-        <div class="inner">
-            <span class="image"><img src="/images/pic07.jpg" alt="" /></span>
-            <header class="major"><h1>Consejos</h1></header>
-            <div class="content">
-                <p>Indicaciones generales para usar junto al contenido de fases y recursos.</p>
-            </div>
-        </div>
-    </section>
-
-    <div id="main">
+<!-- Contenido de la pagina /consejos. index.php muestra solo el bloque <div id="main">; la cabecera, el menu y el pie los pone render_layout(). -->
+<div id="main">
         <section>
             <div class="inner">
-                <header class="major"><h2>Antes de empezar</h2></header>
+                <header class="major"><h1>Consejos</h1><p>Antes de empezar, ten en cuenta estas pautas.</p></header>
                 <p>Revisa el objetivo de cada fase antes de hacer los ejercicios. Si algo provoca dolor fuerte, bloqueo o inflamacion importante, detente y consulta con el profesional que lleve tu caso.</p>
 
                 <div class="advice-grid">
@@ -51,10 +26,4 @@
             </div>
         </section>
     </div>
-
-    <section th:replace="~{fragments :: contact}"></section>
-    <footer th:replace="~{fragments :: footer}"></footer>
-</div>
-<th:block th:replace="~{fragments :: scripts}"></th:block>
-</body>
-</html>
+<!-- Contact -->

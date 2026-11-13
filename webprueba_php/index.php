@@ -457,8 +457,8 @@ function render_page(string $page): void
             'index' => home_page(),
             'presentacion' => legacy_template_page('presentacion'),
             'faq' => faq_page(),
-            'fases' => legacy_template_page('fases'),
-            'fase0', 'fase1', 'fase2', 'fase3', 'fase4', 'fase5', 'fase6', 'fase7', 'fase8', 'fase9' => legacy_template_page($page),
+            'fases' => phases_page(),
+            'fase0', 'fase1', 'fase2', 'fase3', 'fase4', 'fase5', 'fase6', 'fase7', 'fase8', 'fase9' => phase_page($page),
             'recursos' => legacy_template_page('recursos'),
             'consejos' => legacy_template_page('consejos'),
             'buscar' => search_page(),
@@ -493,71 +493,79 @@ function render_layout(string $title, string $current, callable $content): void
     <title><?= e($title) ?> - <?= APP_NAME ?></title>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
-    <link rel="stylesheet" href="/assets/css/main.css" />
-    <link rel="stylesheet" href="/assets/css/custom.css" />
-    <noscript><link rel="stylesheet" href="/assets/css/noscript.css" /></noscript>
+    <meta name="theme-color" content="#0f766e" />
+    <link rel="stylesheet" href="/assets/css/fontawesome-all.min.css" />
+    <link rel="stylesheet" href="<?= asset_url('/assets/css/app.css') ?>" />
 </head>
-<body class="is-preload">
+<body>
 <div id="wrapper">
-    <header id="header" class="<?= $current === 'index' ? 'alt' : '' ?>">
-        <a href="/index" class="logo"><strong><?= APP_NAME ?></strong></a>
-        <nav><a href="#menu">Menu</a></nav>
+    <?php $adminPages = ['admin', 'usuarios', 'mensajes', 'configuracion', 'email', 'mantenimiento-admin', 'historial', 'copias']; ?>
+    <header class="site-header">
+        <div class="container">
+            <a href="/index" class="brand"><span class="brand-mark" aria-hidden="true">LCA</span><?= APP_NAME ?></a>
+            <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="menu">Menú</button>
+            <nav class="site-nav" id="menu" aria-label="Principal">
+                <ul>
+                    <?php menu_link('/index', 'Inicio', $current === 'index'); ?>
+                    <?php if ($approvedUser): ?>
+                        <?php menu_link('/fases', 'Fases', str_starts_with($current, 'fase')); ?>
+                        <?php menu_link('/recursos', 'Recursos', $current === 'recursos'); ?>
+                        <?php menu_link('/consejos', 'Consejos', $current === 'consejos'); ?>
+                        <?php menu_link('/buscar', 'Buscar', $current === 'buscar'); ?>
+                    <?php else: ?>
+                        <?php menu_link('/presentacion', 'Presentación', $current === 'presentacion'); ?>
+                        <?php menu_link('/faq', 'FAQ', $current === 'faq'); ?>
+                    <?php endif; ?>
+                    <?php if ($user): ?>
+                        <?php menu_link('/perfil', 'Mi perfil', $current === 'perfil'); ?>
+                    <?php endif; ?>
+                    <?php if ($approvedUser && is_admin($user)): ?>
+                        <?php menu_link('/admin', 'Admin' . ($newMessages ? ' (' . $newMessages . ')' : ''), in_array($current, $adminPages, true)); ?>
+                    <?php endif; ?>
+                </ul>
+                <ul class="nav-account">
+                    <?php if (!$user): ?>
+                        <li><a href="/login" class="<?= $current === 'login' ? 'active' : '' ?>">Iniciar sesión</a></li>
+                        <li><a href="/registro" class="button primary">Registrarse</a></li>
+                    <?php else: ?>
+                        <li><form method="post" action="/logout"><input type="hidden" name="_csrf" value="<?= csrf_token() ?>"><input type="submit" class="button" value="Cerrar sesión"></form></li>
+                    <?php endif; ?>
+                </ul>
+            </nav>
+        </div>
     </header>
-    <nav id="menu">
-        <ul class="links">
-            <?php menu_link('/index', 'Inicio', $current === 'index'); ?>
-            <?php menu_link('/presentacion', 'Presentacion', $current === 'presentacion'); ?>
-            <?php menu_link('/faq', 'FAQ', $current === 'faq'); ?>
-            <?php if ($approvedUser): ?>
-                <?php menu_link('/fases', 'Fases', str_starts_with($current, 'fase')); ?>
-                <?php menu_link('/recursos', 'Recursos', $current === 'recursos'); ?>
-                <?php menu_link('/consejos', 'Consejos', $current === 'consejos'); ?>
-                <?php menu_link('/buscar', 'Buscar', $current === 'buscar'); ?>
-            <?php endif; ?>
-            <?php if ($user): ?>
-                <?php menu_link('/perfil', 'Mi perfil', $current === 'perfil'); ?>
-            <?php endif; ?>
-            <?php if ($approvedUser && is_admin($user)): ?>
-                <?php menu_link('/admin', 'Panel', $current === 'admin'); ?>
-                <?php menu_link('/admin/usuarios', 'Usuarios', $current === 'usuarios'); ?>
-                <?php menu_link('/admin/mensajes', 'Mensajes' . ($newMessages ? ' (' . $newMessages . ')' : ''), $current === 'mensajes'); ?>
-                <?php menu_link('/admin/configuracion', 'Contacto', $current === 'configuracion'); ?>
-                <?php menu_link('/admin/email', 'Email', $current === 'email'); ?>
-                <?php menu_link('/admin/mantenimiento', 'Mantenimiento' . ((bool)$config['mantenimiento_activo'] ? ' activo' : ''), $current === 'mantenimiento-admin'); ?>
-                <?php menu_link('/admin/historial', 'Historial', $current === 'historial'); ?>
-                <?php menu_link('/admin/copias', 'Copias', $current === 'copias'); ?>
-            <?php endif; ?>
-            <?php menu_link('/privacidad', 'Privacidad', $current === 'privacidad'); ?>
-        </ul>
-        <ul class="actions stacked">
-            <?php if (!$user): ?>
-                <li><a href="/registro" class="button primary fit">Registrate</a></li>
-                <li><a href="/login" class="button fit">Inicia sesion</a></li>
-            <?php else: ?>
-                <li><form method="post" action="/logout"><input type="hidden" name="_csrf" value="<?= csrf_token() ?>"><input type="submit" class="button fit" value="Cerrar sesion"></form></li>
-            <?php endif; ?>
-        </ul>
-    </nav>
+    <?php if ($approvedUser && is_admin($user) && in_array($current, $adminPages, true)): ?>
+    <nav class="subnav" aria-label="Administración"><div class="container"><ul>
+        <?php menu_link('/admin', 'Panel', $current === 'admin'); ?>
+        <?php menu_link('/admin/usuarios', 'Usuarios', $current === 'usuarios'); ?>
+        <?php menu_link('/admin/mensajes', 'Mensajes' . ($newMessages ? ' (' . $newMessages . ')' : ''), $current === 'mensajes'); ?>
+        <?php menu_link('/admin/configuracion', 'Contacto', $current === 'configuracion'); ?>
+        <?php menu_link('/admin/email', 'Email', $current === 'email'); ?>
+        <?php menu_link('/admin/mantenimiento', 'Mantenimiento' . ((bool)$config['mantenimiento_activo'] ? ' (activo)' : ''), $current === 'mantenimiento-admin'); ?>
+        <?php menu_link('/admin/historial', 'Historial', $current === 'historial'); ?>
+        <?php menu_link('/admin/copias', 'Copias', $current === 'copias'); ?>
+    </ul></div></nav>
+    <?php endif; ?>
     <?php $content(); ?>
-    <?php contact_section($config, $user); ?>
+    <?php if (!in_array($current, $adminPages, true)) contact_section($config, $user); ?>
     <footer id="footer"><div class="inner"><ul class="copyright"><li>&copy; <?= APP_NAME ?></li><li><a href="/privacidad">Privacidad</a></li><li><a href="/cookies">Cookies</a></li><li><a href="#contact">Contacto</a></li></ul></div></footer>
 </div>
-<script src="/assets/js/jquery.min.js"></script>
-<script src="/assets/js/jquery.scrolly.min.js"></script>
-<script src="/assets/js/jquery.scrollex.min.js"></script>
-<script src="/assets/js/browser.min.js"></script>
-<script src="/assets/js/breakpoints.min.js"></script>
-<script src="/assets/js/util.js"></script>
-<script src="/assets/js/main.js"></script>
-<script src="/assets/js/carrousel.js"></script>
-<script src="/assets/js/menu-fallback.js"></script>
+<?php if ($current === 'recursos'): ?><script src="<?= asset_url('/assets/js/carrousel.js') ?>"></script><?php endif; ?>
+<script src="<?= asset_url('/assets/js/app.js') ?>"></script>
 </body>
 </html><?php
 }
 
 function menu_link(string $href, string $label, bool $active): void
 {
-    echo '<li><a href="' . e($href) . '"' . ($active ? ' class="active"' : '') . '>' . e($label) . '</a></li>';
+    echo '<li><a href="' . e($href) . '"' . ($active ? ' class="active" aria-current="page"' : '') . '>' . e($label) . '</a></li>';
+}
+
+// Añade ?v=fecha al CSS/JS para que el navegador cargue la version nueva tras subir cambios.
+function asset_url(string $path): string
+{
+    $file = __DIR__ . $path;
+    return e($path . (is_file($file) ? '?v=' . filemtime($file) : ''));
 }
 
 function print_section(string $heading, string $html): void
@@ -681,48 +689,158 @@ function clean_legacy_html(string $html): string
 function home_page(): void
 {
     $user = current_user();
-    ?><section id="banner" class="major"><div class="inner"><header class="major"><h1><?= APP_NAME ?></h1></header><div class="content"><p>Accede a las fases, recursos y consejos organizados para seguir el proceso paso a paso.</p><ul class="actions"><li><a href="#one" class="button next scrolly">Continuar</a></li><?php if (is_admin()): ?><li><a href="/admin" class="button primary">Panel</a></li><?php endif; ?></ul></div></div></section>
-<?php if ($user && empty($user['acceso_concedido'])): ?>
-<div id="main" class="alt pending-home-notice"><section><div class="inner">
-    <p class="notice">Tu cuenta esta pendiente de aprobacion. Puedes ver Inicio y Presentacion mientras se revisa.</p>
-    <ul class="actions">
-        <li><a class="button primary" href="/perfil">Ver mi perfil</a></li>
-    </ul>
-</div></section></div>
-<?php endif; ?>
-<div id="main"><section id="one" class="tiles">
-<?php foreach ([['Presentacion','/presentacion','Informacion general del proyecto','pic03.jpg'],['Fases','/fases','Todas las fases de recuperacion','pic01.jpg'],['Recursos','/recursos','Material de apoyo y documentos','pic02.jpg'],['Consejos','/consejos','Consejos sobre ejercicios','pic04.jpg']] as $tile): ?>
-<article><span class="image"><img src="/images/<?= e($tile[3]) ?>" alt=""></span><header class="major"><h3><a href="<?= e($tile[1]) ?>" class="link"><?= e($tile[0]) ?></a></h3><p><?= e($tile[2]) ?></p></header></article>
-<?php endforeach; ?>
-</section></div><?php
+    $approved = $user && !empty($user['acceso_concedido']);
+    $data = recovery_data();
+    $totalVideos = count(array_filter($data['videos'], fn($v) => $v['fase'] !== null));
+    ?><div id="main"><div class="inner">
+    <section class="hero">
+        <span class="eyebrow">Ligamento cruzado anterior</span>
+        <h1>Tu recuperación, fase a fase</h1>
+        <p class="lead">Una guía ordenada desde el pre-operatorio hasta la vuelta completa a la actividad: qué toca en cada etapa y los vídeos de cada ejercicio con su explicación.</p>
+        <ul class="actions">
+            <?php if ($approved): ?>
+                <li><a class="button primary" href="/fases">Ver las fases</a></li>
+                <li><a class="button" href="/consejos">Antes de empezar</a></li>
+            <?php elseif ($user): ?>
+                <li><a class="button primary" href="/perfil">Ver mi perfil</a></li>
+                <li><a class="button" href="/presentacion">Presentación</a></li>
+            <?php else: ?>
+                <li><a class="button primary" href="/registro">Solicitar acceso</a></li>
+                <li><a class="button" href="/login">Ya tengo cuenta</a></li>
+            <?php endif; ?>
+        </ul>
+        <?php if ($user && !$approved): ?>
+            <p class="notice">Tu cuenta está pendiente de aprobación. Mientras se revisa puedes ver el inicio y la presentación.</p>
+        <?php endif; ?>
+    </section>
+
+    <section>
+        <header class="major"><h2>Cómo está organizada</h2></header>
+        <div class="link-cards">
+            <?php foreach ([
+                ['fa-route', 'Fases', '/fases', '10 etapas con sus semanas aproximadas y objetivos.'],
+                ['fa-play', 'Ejercicios en vídeo', '/fases', $totalVideos . ' vídeos con objetivo, series y precauciones.'],
+                ['fa-lightbulb', 'Consejos', '/consejos', 'Pautas para progresar sin forzar.'],
+                ['fa-folder-open', 'Recursos', '/recursos', 'Documentos y material de apoyo.'],
+            ] as [$icon, $title, $href, $text]): ?>
+                <a class="link-card" href="<?= e($approved ? $href : '/presentacion') ?>">
+                    <span class="icon-dot" aria-hidden="true"><i class="fas <?= e($icon) ?>"></i></span>
+                    <h3><?= e($title) ?></h3>
+                    <p><?= e($text) ?></p>
+                </a>
+            <?php endforeach; ?>
+        </div>
+    </section>
+    </div></div><?php
+}
+
+// Datos de fases y videos (app/videos.php)
+function recovery_data(): array
+{
+    static $data = null;
+    if ($data === null) {
+        $data = require __DIR__ . '/app/videos.php';
+    }
+    return $data;
+}
+
+function phase_videos(int $phase): array
+{
+    $videos = array_values(array_filter(recovery_data()['videos'], fn($v) => $v['fase'] === $phase));
+    usort($videos, fn($a, $b) => $a['n'] <=> $b['n']);
+    return $videos;
+}
+
+function exercise_facts_html(array $v): string
+{
+    $fields = [['objetivo', 'Objetivo', ''], ['series', 'Series / repeticiones', ''], ['precauciones', 'Precauciones', 'warn']];
+    $html = '';
+    foreach ($fields as [$key, $label, $class]) {
+        if (trim((string)($v[$key] ?? '')) !== '') {
+            $html .= '<div class="exercise-fact ' . $class . '"><dt>' . e($label) . '</dt><dd>' . e($v[$key]) . '</dd></div>';
+        }
+    }
+    return $html !== ''
+        ? '<dl class="exercise-facts">' . $html . '</dl>'
+        : '<p class="exercise-empty">Este ejercicio aún no tiene ficha. Sigue las indicaciones del vídeo y de tu fisioterapeuta.</p>';
 }
 
 function phases_page(): void
 {
-    $html = '<p>El plan se divide en diez fases, desde el pre-operatorio hasta la vuelta completa a la actividad.</p><div class="dashboard-actions-grid">';
-    for ($i = 0; $i <= 9; $i++) {
-        $html .= '<a class="button" href="/fase' . $i . '">Fase ' . $i . '</a> ';
+    $data = recovery_data();
+    echo '<div id="main"><section><div class="inner">';
+    echo '<header class="major"><h1>Fases de recuperación</h1><p>Diez etapas, desde la preparación antes de la cirugía hasta la vuelta completa a la actividad. Las semanas son orientativas: avanza cuando lo indique tu fisioterapeuta.</p></header>';
+    echo '<ol class="timeline">';
+    foreach ($data['fases'] as $n => $f) {
+        $count = count(phase_videos((int)$n));
+        echo '<li><a class="timeline-item' . ($count ? ' has-videos' : '') . '" href="/fase' . (int)$n . '">'
+            . '<span class="timeline-num">' . (int)$n . '</span>'
+            . '<div class="timeline-body"><h3>Fase ' . (int)$n . ' · ' . e($f['etapa']) . '</h3>'
+            . '<span class="timeline-meta">' . e($f['semanas']) . '</span>'
+            . '<p>' . e($f['descripcion']) . '</p></div>'
+            . '<span class="timeline-count">' . ($count ? $count . ' ' . ($count === 1 ? 'ejercicio' : 'ejercicios') : 'Próximamente') . '</span>'
+            . '</a></li>';
     }
-    $html .= '</div>';
-    print_section('Fases', $html);
+    echo '</ol></div></section></div>';
 }
 
 function phase_page(string $page): void
 {
-    $number = (int)str_replace('fase', '', $page);
-    $texts = [
-        0 => 'Pre-operatorio (Semanas -2 a 0). Preparacion antes de la cirugia.',
-        1 => 'Post-operatorio (Semanas 0 a 6). Primeras semanas tras la cirugia: movilidad, extension y activacion muscular.',
-        2 => 'Post-operatorio (Semanas 6 a 8). Consolidacion de la extension y trabajo de fuerza y control.',
-        3 => 'Post-operatorio (Semanas 8 a 12). Progresion de fuerza y control de movimiento.',
-        4 => 'Post-operatorio (Semanas 12 a 20). Fuerza progresiva y ejercicios funcionales.',
-        5 => 'Post-operatorio (Semanas 20 a 24). Aumento progresivo de carga.',
-        6 => 'Post-operatorio (Semanas 24 a 32). Preparacion para la vuelta al entrenamiento.',
-        7 => 'Return to train (Semanas 32 a 36). Vuelta progresiva al entrenamiento.',
-        8 => 'Return to play (Semanas 36 a 40). Vuelta a la competicion.',
-        9 => 'Return to complete (Semana 40 en adelante). Vuelta completa a la actividad.',
-    ];
-    print_section('Fase ' . $number, '<p>' . e($texts[$number] ?? 'Contenido de la fase.') . '</p><ul><li>Calienta antes de empezar.</li><li>Trabaja sin dolor intenso.</li><li>Registra avances y dudas.</li></ul><p><a class="button" href="/fases">Volver a fases</a></p>');
+    $n = (int)str_replace('fase', '', $page);
+    $fases = recovery_data()['fases'];
+    $fase = $fases[$n] ?? null;
+    if (!$fase) {
+        print_section('Fase', '<p>Esta fase no existe.</p><p><a class="button" href="/fases">Volver a fases</a></p>');
+        return;
+    }
+    $videos = phase_videos($n);
+    $first = $videos[0] ?? null;
+
+    echo '<div id="main"><section><div class="inner">';
+    echo '<div class="phase-head"><div class="breadcrumb"><a href="/fases">Fases</a> / Fase ' . $n . '</div>'
+        . '<h1>Fase ' . $n . ' · ' . e($fase['etapa']) . '</h1>'
+        . '<div class="phase-meta"><span class="chip"><i class="far fa-calendar" aria-hidden="true"></i>' . e($fase['semanas']) . '</span>'
+        . '<span class="chip' . ($videos ? ' accent' : '') . '"><i class="fas fa-play" aria-hidden="true"></i>' . count($videos) . ' ' . (count($videos) === 1 ? 'ejercicio' : 'ejercicios') . '</span></div>'
+        . '<p class="lead">' . e($fase['descripcion']) . '</p></div>';
+
+    if (!$first) {
+        echo '<div class="phase-empty"><p>Todavía no hay ejercicios en esta fase.</p><a class="button" href="/fases">Ver todas las fases</a></div>';
+    } else {
+        $json = json_encode(array_map(fn($v) => [
+            'n' => $v['n'], 'id' => $v['id'], 'titulo' => $v['titulo'],
+            'objetivo' => $v['objetivo'] ?? '', 'series' => $v['series'] ?? '', 'precauciones' => $v['precauciones'] ?? '',
+        ], $videos), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
+
+        echo '<div class="player" data-player>';
+        echo '<div class="player-main">'
+            . '<div class="player-video"><iframe src="https://www.youtube-nocookie.com/embed/' . e($first['id']) . '" title="' . e($first['titulo']) . '" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen loading="lazy"></iframe></div>'
+            . '<div class="exercise">'
+            . '<div class="exercise-top"><span class="exercise-counter" data-ex-counter>Ejercicio 1 de ' . count($videos) . '</span></div>'
+            . '<h2 data-ex-title>' . e($first['titulo']) . '</h2>'
+            . '<div data-ex-facts>' . exercise_facts_html($first) . '</div>'
+            . '<div class="exercise-nav"><button type="button" class="button" data-ex-prev>&larr; Anterior</button>'
+            . '<a class="yt-link" data-ex-youtube href="https://www.youtube.com/watch?v=' . e($first['id']) . '" target="_blank" rel="noopener">Abrir en YouTube</a>'
+            . '<button type="button" class="button primary" data-ex-next>Siguiente &rarr;</button></div>'
+            . '</div></div>';
+
+        echo '<aside class="playlist" aria-label="Ejercicios de la fase"><div class="playlist-head"><strong>Ejercicios</strong><span>' . count($videos) . '</span></div>';
+        if (count($videos) > 8) {
+            echo '<div class="playlist-filter"><label class="visually-hidden" for="ex-filter">Buscar ejercicio</label><input id="ex-filter" type="search" placeholder="Buscar ejercicio…" autocomplete="off"></div>';
+        }
+        echo '<ol>';
+        foreach ($videos as $i => $v) {
+            echo '<li><button type="button" data-index="' . $i . '"' . ($i === 0 ? ' aria-current="true"' : '') . '><span class="num">' . ($i + 1) . '</span><span>' . e($v['titulo']) . '</span></button></li>';
+        }
+        echo '</ol></aside></div>';
+        echo '<script type="application/json" id="phase-videos-data">' . $json . '</script>';
+    }
+
+    $prev = $n > 0 && isset($fases[$n - 1]) ? $n - 1 : null;
+    $next = isset($fases[$n + 1]) ? $n + 1 : null;
+    echo '<nav class="phase-pager" aria-label="Otras fases">';
+    if ($prev !== null) echo '<a class="prev" href="/fase' . $prev . '"><small class="muted">&larr; Fase anterior</small><strong>Fase ' . $prev . ' · ' . e($fases[$prev]['etapa']) . '</strong></a>';
+    if ($next !== null) echo '<a class="next" href="/fase' . $next . '"><small class="muted">Fase siguiente &rarr;</small><strong>Fase ' . $next . ' · ' . e($fases[$next]['etapa']) . '</strong></a>';
+    echo '</nav></div></section></div>';
 }
 
 function resources_page(): void
@@ -733,10 +851,22 @@ function resources_page(): void
 function search_page(): void
 {
     $q = trim((string)($_GET['q'] ?? ''));
-    $results = array_filter(page_catalog(), fn($p) => $q === '' || str_contains(strtolower(implode(' ', $p)), strtolower($q)));
-    ?><div id="main" class="alt"><section><div class="inner"><header class="major"><h1>Buscar</h1></header>
-    <form method="get" action="/buscar"><div class="fields"><div class="field"><input type="search" name="q" value="<?= e($q) ?>" placeholder="Buscar"></div></div><ul class="actions"><li><input class="primary" type="submit" value="Buscar"></li></ul></form>
-    <table><tbody><?php foreach ($results as $p): ?><tr><td><strong><a href="<?= e($p['url']) ?>"><?= e($p['titulo']) ?></a></strong><br><small><?= e($p['tipo']) ?></small></td><td><?= e($p['descripcion']) ?></td></tr><?php endforeach; ?></tbody></table>
+    // Paginas + ejercicios (cada ejercicio enlaza a su fase y se abre directamente)
+    $catalog = page_catalog();
+    $fases = recovery_data()['fases'];
+    foreach (array_keys($fases) as $f) {
+        foreach (phase_videos((int)$f) as $pos => $v) {
+            $catalog[] = ['tipo' => 'Ejercicio', 'titulo' => $v['titulo'], 'descripcion' => 'Fase ' . $f . ' · ' . $fases[$f]['etapa'], 'url' => '/fase' . $f . '#ejercicio-' . ($pos + 1), 'texto' => $v['objetivo'] . ' ' . $v['precauciones']];
+        }
+    }
+    $norm = fn(string $s) => strtolower(strtr($s, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'Á' => 'a', 'É' => 'e', 'Í' => 'i', 'Ó' => 'o', 'Ú' => 'u', 'ñ' => 'n', 'Ñ' => 'n']));
+    $results = $q === '' ? [] : array_filter($catalog, fn($p) => str_contains($norm(implode(' ', $p)), $norm($q)));
+    ?><div id="main"><section><div class="inner"><header class="major"><h1>Buscar</h1><p>Busca una fase, una página o un ejercicio por su nombre.</p></header>
+    <form method="get" action="/buscar" class="admin-filter-form"><label class="visually-hidden" for="q">Buscar</label><input id="q" type="search" name="q" value="<?= e($q) ?>" placeholder="Por ejemplo: extensión, gemelo, fase 2…" autofocus><ul class="actions"><li><input class="primary" type="submit" value="Buscar"></li></ul></form>
+    <?php if ($q !== ''): ?>
+    <p class="muted"><?= count($results) ?> resultado<?= count($results) === 1 ? '' : 's' ?> para «<?= e($q) ?>»</p>
+    <?php if ($results): ?><div class="table-wrap"><table><tbody><?php foreach ($results as $p): ?><tr><td><strong><a href="<?= e($p['url']) ?>"><?= e($p['titulo']) ?></a></strong></td><td><span class="status<?= $p['tipo'] === 'Ejercicio' ? ' primary' : '' ?>"><?= e($p['tipo']) ?></span></td><td class="muted"><?= e($p['descripcion']) ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
+    <?php endif; ?>
     </div></section></div><?php
 }
 
@@ -998,26 +1128,14 @@ function render_admin_messages(): void
     $stmt = db()->prepare($sql);
     $stmt->execute($params);
     $messages = $stmt->fetchAll();
-    ?><!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Mensajes - <?= APP_NAME ?></title>
-    <link rel="stylesheet" href="/assets/css/main.css">
-    <link rel="stylesheet" href="/assets/css/custom.css">
-</head>
-<body>
-<div id="wrapper">
-    <header id="header">
-        <a href="/admin" class="logo"><strong><?= APP_NAME ?></strong></a>
-        <nav><a href="/admin">Panel</a></nav>
-    </header>
+    render_layout('Mensajes', 'mensajes', function () use ($messages, $archivados, $busqueda, $estadoFiltro) {
+    ?>
     <div id="main" class="alt">
         <section>
             <div class="inner">
                 <header class="major"><h1><?= $archivados ? 'Mensajes archivados' : 'Mensajes' ?></h1></header>
-                <form method="get" action="/admin/mensajes">
+                <?= notices() ?>
+                <form method="get" action="/admin/mensajes" class="admin-filter-form">
                     <input type="text" name="q" value="<?= e($busqueda) ?>" placeholder="Buscar">
                     <select name="estado">
                         <option value="" <?= $estadoFiltro === '' ? 'selected' : '' ?>>Todos</option>
@@ -1039,6 +1157,7 @@ function render_admin_messages(): void
                     <li><a class="button" href="/admin">Volver al panel</a></li>
                     <li><a class="button" href="/admin/mensajes/exportar">Exportar CSV</a></li>
                 </ul>
+                <div class="table-wrap">
                 <table>
                     <thead>
                     <tr><th>Contacto</th><th>Mensaje</th><th>Estado</th><th>Prioridad</th><th>Acciones</th></tr>
@@ -1091,12 +1210,12 @@ function render_admin_messages(): void
                     <?php endforeach; ?>
                     </tbody>
                 </table>
+                </div>
             </div>
         </section>
     </div>
-</div>
-</body>
-</html><?php
+    <?php
+    });
 }
 
 function render_admin_config(): void

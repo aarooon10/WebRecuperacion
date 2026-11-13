@@ -1,20 +1,5 @@
-<!DOCTYPE HTML>
-<html lang="es" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
-<head>
-    <title>Recursos - Plan de recuperación</title>
-    <meta charset="utf-8" />
-    <meta name="description" content="Recursos disponibles para usuarios registrados." />
-    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
-    <link rel="stylesheet" href="/assets/css/main.css" />
-    <link rel="stylesheet" href="/assets/css/custom.css" />
-    <noscript><link rel="stylesheet" href="/assets/css/noscript.css" /></noscript>
-</head>
-<body class="is-preload">
-<div id="wrapper">
-    <header th:replace="~{fragments :: header('alt')}"></header>
-    <nav th:replace="~{fragments :: menu('recursos')}"></nav>
-
-    <div id="main" class="alt">
+<!-- Contenido de la pagina /recursos. index.php muestra solo el bloque <div id="main">; la cabecera, el menu y el pie los pone render_layout(). -->
+<div id="main" class="alt">
         <section>
             <div class="inner">
                 <header class="major">
@@ -48,11 +33,4 @@
             </div>
         </section>
     </div>
-
-    <section th:replace="~{fragments :: contact}"></section>
-    <footer th:replace="~{fragments :: footer}"></footer>
-</div>
-<th:block th:replace="~{fragments :: scripts}"></th:block>
-<script src="/assets/js/carrousel.js"></script>
-</body>
-</html>
+<!-- Contact -->

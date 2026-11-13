@@ -11,3 +11,4 @@ _documentos/
 _para_borrar/
 _copia_*/
 .agents/
+webprueba_php/app/config.local.php
