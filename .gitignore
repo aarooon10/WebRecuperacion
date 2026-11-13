@@ -1,0 +1,13 @@
+# Claves y datos privados
+webprueba_php/app/config.php
+webprueba_php/import_infinityfree.sql
+
+# Sesiones de PHP (se mantiene la carpeta con .gitkeep)
+webprueba_php/storage/sessions/*
+!webprueba_php/storage/sessions/.gitkeep
+
+# Material local que no forma parte de la web
+_documentos/
+_para_borrar/
+_copia_*/
+.agents/

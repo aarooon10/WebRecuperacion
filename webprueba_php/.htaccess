@@ -1,0 +1,29 @@
+RewriteEngine On
+
+DirectoryIndex index.php
+
+# Carpetas y archivos internos: no se sirven desde el navegador (PHP los sigue leyendo)
+RedirectMatch 404 ^/(app|storage|templates|_copia[^/]*|_para_borrar)(/|$)
+RedirectMatch 404 \.(sql|md|zip|ps1|scss|gitkeep)$
+RedirectMatch 404 /\.(git|agents)(/|$)
+
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.php [L]
+
+# Compresion de texto
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/css application/javascript text/javascript application/json image/svg+xml
+</IfModule>
+
+# Cache del navegador para archivos estaticos
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType image/jpeg "access plus 30 days"
+    ExpiresByType image/png "access plus 30 days"
+    ExpiresByType text/css "access plus 7 days"
+    ExpiresByType application/javascript "access plus 7 days"
+    ExpiresByType text/javascript "access plus 7 days"
+    ExpiresByType font/woff2 "access plus 1 year"
+    ExpiresByType application/pdf "access plus 7 days"
+</IfModule>

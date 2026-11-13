@@ -1,0 +1,86 @@
+<!DOCTYPE HTML>
+<html lang="es" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <title>Fase 4 - Plan de recuperacion</title>
+    <meta charset="utf-8" />
+    <meta name="description" content="Fase 4: Post-operatorio (Semanas 12 a 20)." />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <link rel="stylesheet" href="/assets/css/main.css" />
+    <link rel="stylesheet" href="/assets/css/custom.css" />
+    <noscript><link rel="stylesheet" href="/assets/css/noscript.css" /></noscript>
+</head>
+<body class="is-preload">
+<div id="wrapper">
+    <header th:replace="~{fragments :: header('alt style2')}"></header>
+    <nav th:replace="~{fragments :: menu('fase4')}"></nav>
+    <section id="banner" class="style2">
+        <div class="inner">
+            <span class="image"><img src="/images/pic05.jpg" alt="" /></span>
+            <header class="major"><h1>Fase 4</h1></header>
+            <div class="content"><p>Post-operatorio - Semanas 12 a 20</p></div>
+        </div>
+    </section>
+    <div id="main">
+        <section>
+            <div class="inner">
+                <header class="major"><h2>Fase 4 &middot; Post-operatorio</h2></header>
+                <p class="phase-weeks">Semanas 12 a 20</p>
+                <p>Fuerza progresiva y ejercicios funcionales.</p>
+
+                <div class="phase-videos" id="phase-videos">
+                    <div class="phase2-viewer">
+                        <div class="phase2-video-info">
+                            <span class="phase2-counter" id="phase-counter">1 / 2</span>
+                            <h2 id="phase-title">Leg Extensión isométrico con Fitball</h2>
+                            <label for="phase-select" class="phase-select-label">Ir al ejercicio</label>
+                            <select id="phase-select">
+                            <option value="0">1. Leg Extensión isométrico con Fitball</option>
+                            <option value="1">2. Lunge + extensión con goma</option>
+                            </select>
+                        </div>
+                        <div class="phase2-video-frame">
+                            <iframe id="phase-iframe" src="https://www.youtube.com/embed/RueZKoVoRmQ" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen title="Leg Extensión isométrico con Fitball"></iframe>
+                            <button type="button" class="phase2-arrow prev" id="phase-prev" aria-label="Ejercicio anterior">&#10094;</button>
+                            <button type="button" class="phase2-arrow next" id="phase-next" aria-label="Ejercicio siguiente">&#10095;</button>
+                        </div>
+                    </div>
+                </div>
+
+                <script>
+                    (function () {
+                        var videos = [{"id": "RueZKoVoRmQ", "t": "Leg Extensión isométrico con Fitball", "n": 46}, {"id": "jFIiUfO7Kfo", "t": "Lunge + extensión con goma", "n": 47}];
+                        var current = 0;
+                        var iframe = document.getElementById('phase-iframe');
+                        var title = document.getElementById('phase-title');
+                        var counter = document.getElementById('phase-counter');
+                        var select = document.getElementById('phase-select');
+                        function render() {
+                            var v = videos[current];
+                            iframe.src = 'https://www.youtube.com/embed/' + v.id;
+                            iframe.title = v.t;
+                            title.textContent = v.t;
+                            counter.textContent = (current + 1) + ' / ' + videos.length;
+                            select.value = String(current);
+                        }
+                        document.getElementById('phase-prev').addEventListener('click', function () {
+                            current = (current - 1 + videos.length) % videos.length; render();
+                        });
+                        document.getElementById('phase-next').addEventListener('click', function () {
+                            current = (current + 1) % videos.length; render();
+                        });
+                        select.addEventListener('change', function () {
+                            current = parseInt(select.value, 10) || 0; render();
+                        });
+                    })();
+                </script>
+
+                <ul class="actions phase2-footer-actions"><li><a href="/fase3" class="button">Fase anterior</a></li><li><a href="/fases" class="button">Volver a fases</a></li><li><a href="/fase5" class="button primary">Siguiente fase</a></li></ul>
+            </div>
+        </section>
+    </div>
+    <section th:replace="~{fragments :: contact}"></section>
+    <footer th:replace="~{fragments :: footer}"></footer>
+</div>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+</body>
+</html>

@@ -1,0 +1,41 @@
+<!DOCTYPE HTML>
+<html lang="es" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <title>Fase 8 - Plan de recuperacion</title>
+    <meta charset="utf-8" />
+    <meta name="description" content="Fase 8: Return to play (Semanas 36 a 40)." />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <link rel="stylesheet" href="/assets/css/main.css" />
+    <link rel="stylesheet" href="/assets/css/custom.css" />
+    <noscript><link rel="stylesheet" href="/assets/css/noscript.css" /></noscript>
+</head>
+<body class="is-preload">
+<div id="wrapper">
+    <header th:replace="~{fragments :: header('alt style2')}"></header>
+    <nav th:replace="~{fragments :: menu('fase8')}"></nav>
+    <section id="banner" class="style2">
+        <div class="inner">
+            <span class="image"><img src="/images/pic09.jpg" alt="" /></span>
+            <header class="major"><h1>Fase 8</h1></header>
+            <div class="content"><p>Return to play - Semanas 36 a 40</p></div>
+        </div>
+    </section>
+    <div id="main">
+        <section>
+            <div class="inner">
+                <header class="major"><h2>Fase 8 &middot; Return to play</h2></header>
+                <p class="phase-weeks">Semanas 36 a 40</p>
+                <p>Vuelta a la competicion.</p>
+
+                <p class="notice">Todavia no hay videos en esta fase.</p>
+
+                <ul class="actions phase2-footer-actions"><li><a href="/fase7" class="button">Fase anterior</a></li><li><a href="/fases" class="button">Volver a fases</a></li><li><a href="/fase9" class="button primary">Siguiente fase</a></li></ul>
+            </div>
+        </section>
+    </div>
+    <section th:replace="~{fragments :: contact}"></section>
+    <footer th:replace="~{fragments :: footer}"></footer>
+</div>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+</body>
+</html>

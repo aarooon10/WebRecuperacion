@@ -1,0 +1,59 @@
+<!DOCTYPE HTML>
+<!--
+	Forty by HTML5 UP
+	html5up.net | @ajlkn
+	Free for personal and commercial use under the CCA 3.0 license (html5up.net/license)
+-->
+<html lang="es" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+	<head>
+		<title>Presentación - Plan de recuperación</title>
+		<meta charset="utf-8" />
+		<meta name="description" content="Presentación e información principal de la web." />
+		<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+		<link rel="stylesheet" href="assets/css/main.css" />
+		<link rel="stylesheet" href="assets/css/custom.css" />
+		<noscript><link rel="stylesheet" href="assets/css/noscript.css" /></noscript>
+	</head>
+	<body class="is-preload">
+
+		<!-- Wrapper -->
+			<div id="wrapper">
+
+				<!-- Header -->
+				<header th:replace="~{fragments :: header('')}"></header>
+
+				<!-- Menu -->
+                <nav th:replace="~{fragments :: menu('presentacion')}"></nav>
+
+				<!-- Main -->
+					<div id="main" class="alt">
+
+						<!-- One -->
+							<section id="one">
+								<div class="inner">
+									<header class="major">
+										<h1>Presentación</h1>
+									</header>
+									<span class="image main"><img src="images/pic11.jpg" alt="" /></span>
+									<p>Esta web organiza el contenido en fases para que cada usuario pueda consultar los apartados, recursos y consejos de forma clara. La idea es tener un espacio privado, ordenado y fácil de revisar cuando haga falta.</p>
+									<p>Desde el inicio puedes acceder a la presentación pública. Para ver fases, recursos y consejos completos hace falta iniciar sesión y tener la cuenta aprobada por un administrador.</p>
+									<p>Si necesitas acceso o tienes alguna duda, usa el formulario de contacto del final de la página. El administrador revisará tu solicitud y podrá activar tu cuenta desde el panel.</p>
+								</div>
+							</section>
+
+					</div>
+
+				<!-- Contact -->
+                    <section th:replace="~{fragments :: contact}"></section>
+
+
+				<!-- Footer -->
+					<footer th:replace="~{fragments :: footer}"></footer>
+
+			</div>
+
+		<!-- Scripts -->
+            <th:block th:replace="~{fragments :: scripts}"></th:block>
+
+	</body>
+</html>

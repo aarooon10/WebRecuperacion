@@ -1,0 +1,1351 @@
+<?php
+declare(strict_types=1);
+
+require __DIR__ . '/app/bootstrap.php';
+
+try {
+    init_database();
+    check_csrf();
+} catch (Throwable $e) {
+    http_response_code(500);
+    echo '<h1>No se pudo iniciar la aplicacion</h1><p>Revisa la conexion MySQL y las variables MYSQL_HOST, MYSQL_DATABASE, MYSQL_USER y MYSQL_PASSWORD.</p><pre>' . e($e->getMessage()) . '</pre>';
+    exit;
+}
+
+$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) ?: '/';
+$method = $_SERVER['REQUEST_METHOD'];
+
+if ($method === 'POST') {
+    handle_post($path);
+}
+
+$config = site_config();
+$user = current_user();
+if (!is_admin($user) && (bool)$config['mantenimiento_activo'] && !in_array($path, ['/login', '/logout', '/mantenimiento'], true)) {
+    render_layout('Mantenimiento', 'mantenimiento', fn() => maintenance_page($config));
+    exit;
+}
+
+match_route($path);
+
+function match_route(string $path): void
+{
+    $public = ['/' => 'index', '/index' => 'index', '/presentacion' => 'presentacion', '/faq' => 'faq', '/privacidad' => 'privacidad', '/cookies' => 'cookies', '/login' => 'login', '/registro' => 'registro', '/recuperar' => 'recuperar', '/restablecer' => 'restablecer', '/confirmar-email' => 'confirmar-email', '/pendiente' => 'pendiente', '/sin-acceso' => 'sin-acceso', '/mantenimiento' => 'mantenimiento'];
+    $private = ['/fases' => 'fases', '/fase0' => 'fase0', '/fase1' => 'fase1', '/fase2' => 'fase2', '/fase3' => 'fase3', '/fase4' => 'fase4', '/fase5' => 'fase5', '/fase6' => 'fase6', '/fase7' => 'fase7', '/fase8' => 'fase8', '/fase9' => 'fase9', '/recursos' => 'recursos', '/consejos' => 'consejos', '/buscar' => 'buscar'];
+    $loggedOnly = ['/perfil' => 'perfil'];
+
+    if (isset($public[$path])) {
+        render_page($public[$path]);
+        return;
+    }
+    if (isset($private[$path])) {
+        require_approved_user();
+        render_page($private[$path]);
+        return;
+    }
+    if (isset($loggedOnly[$path])) {
+        require_login();
+        render_page($loggedOnly[$path]);
+        return;
+    }
+    if (str_starts_with($path, '/admin')) {
+        require_admin();
+        render_admin($path);
+        return;
+    }
+
+    http_response_code(404);
+    render_layout('Pagina no encontrada', '', fn() => status_page('Pagina no encontrada', 'La pagina solicitada no existe o se ha movido.', [['/index', 'Volver al inicio'], ['javascript:history.back()', 'Volver atras']]));
+}
+
+function handle_post(string $path): void
+{
+    if ($path === '/login') {
+        if (too_many_login_attempts()) {
+            redirect_to('/login?blocked=1');
+        }
+        $email = post_value('username');
+        $password = (string)($_POST['password'] ?? '');
+        $stmt = db()->prepare('SELECT * FROM usuarios WHERE LOWER(email) = LOWER(?)');
+        $stmt->execute([$email]);
+        $user = $stmt->fetch();
+        if ($user && password_verify($password, $user['password'])) {
+            reset_login_attempts();
+            $_SESSION['user_id'] = $user['id'];
+            db()->prepare('UPDATE usuarios SET ultimo_login_en=? WHERE id=?')->execute([madrid_now(), $user['id']]);
+            if (!(bool)$user['acceso_concedido']) {
+                redirect_to('/index');
+            }
+            redirect_to($user['role'] === 'ADMIN' ? '/admin' : '/index');
+        }
+        register_failed_login();
+        redirect_to('/login?error=1');
+    }
+
+    if ($path === '/logout') {
+        session_destroy();
+        redirect_to('/login?logout=1');
+    }
+
+    if ($path === '/registro') {
+        register_user();
+    }
+
+    if ($path === '/recuperar') {
+        request_password_reset();
+    }
+
+    if ($path === '/restablecer') {
+        reset_password();
+    }
+
+    if ($path === '/confirmar-email') {
+        resend_confirmation_email();
+    }
+
+    if ($path === '/mensajes') {
+        save_message();
+    }
+
+    if ($path === '/perfil') {
+        save_profile();
+    }
+
+    if (str_starts_with($path, '/admin')) {
+        handle_admin_post($path);
+    }
+
+    redirect_to('/index');
+}
+
+function register_user(): void
+{
+    $nombre = post_value('nombre');
+    $apellidos = post_value('apellidos');
+    $email = post_value('email');
+    $password = (string)($_POST['password'] ?? '');
+    if (strlen($nombre) < 2 || strlen($apellidos) < 2) {
+        flash('error', 'Nombre y apellidos deben tener al menos 2 caracteres.');
+        redirect_to('/registro');
+    }
+    if (!valid_email($email)) {
+        flash('error', 'Escribe un email valido.');
+        redirect_to('/registro');
+    }
+    if (!strong_password($password)) {
+        flash('error', 'La contrasena debe tener al menos 8 caracteres e incluir letras y numeros.');
+        redirect_to('/registro');
+    }
+    $exists = db()->prepare('SELECT id FROM usuarios WHERE LOWER(email) = LOWER(?)');
+    $exists->execute([$email]);
+    if ($exists->fetch()) {
+        flash('error', 'Ya existe un usuario con ese email.');
+        redirect_to('/registro');
+    }
+    $emailToken = bin2hex(random_bytes(32));
+    $stmt = db()->prepare('INSERT INTO usuarios (nombre, apellidos, email, telefono, observaciones, password, acceso_concedido, role, creado_en, email_token, email_verificado) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 1)');
+    $stmt->execute([$nombre, $apellidos, $email, null_or_text(post_value('telefono')), null_or_text(post_value('observaciones')), password_hash($password, PASSWORD_DEFAULT), 'USER', madrid_now(), $emailToken]);
+    $_SESSION['user_id'] = (int)db()->lastInsertId();
+    $confirmLink = base_url() . '/confirmar-email?token=' . rawurlencode($emailToken);
+    send_app_email($email, 'Solicitud recibida - ' . APP_NAME, "Hola {$nombre},\n\nTu cuenta se ha creado correctamente y esta pendiente de revision por administracion.\n\nSi recibes este correo, tambien puedes confirmar tu email aqui:\n{$confirmLink}");
+    send_app_email(admin_notification_email(), 'Nuevo registro pendiente', "Nuevo usuario pendiente:\n\n{$nombre} {$apellidos}\n{$email}\n\nRevisalo desde el panel de administracion.");
+    redirect_to('/pendiente');
+}
+
+function confirm_email(): void
+{
+    $token = trim((string)($_GET['token'] ?? ''));
+    if ($token === '') {
+        flash('error', 'El enlace de confirmacion no es valido.');
+        redirect_to('/login');
+    }
+    $stmt = db()->prepare('SELECT id FROM usuarios WHERE email_token=?');
+    $stmt->execute([$token]);
+    $user = $stmt->fetch();
+    if (!$user) {
+        flash('error', 'Este enlace ya se uso o no es valido.');
+        redirect_to('/login');
+    }
+    db()->prepare('UPDATE usuarios SET email_verificado=1, email_token=NULL, actualizado_en=? WHERE id=?')->execute([madrid_now(), $user['id']]);
+    flash('success', 'Email confirmado correctamente. Tu cuenta sigue pendiente de revision si aun no ha sido aprobada.');
+    redirect_to('/login');
+}
+
+function resend_confirmation_email(): void
+{
+    $user = require_login();
+    if (!empty($user['email_verificado'])) {
+        flash('success', 'Tu email ya esta confirmado.');
+        redirect_to('/perfil');
+    }
+    $token = $user['email_token'] ?: bin2hex(random_bytes(32));
+    db()->prepare('UPDATE usuarios SET email_token=? WHERE id=?')->execute([$token, $user['id']]);
+    $link = base_url() . '/confirmar-email?token=' . rawurlencode($token);
+    send_app_email($user['email'], 'Confirma tu email - ' . APP_NAME, "Hola " . $user['nombre'] . ",\n\nConfirma tu email desde este enlace:\n{$link}");
+    flash('success', 'Te hemos enviado otro enlace de confirmacion.');
+    redirect_to('/perfil');
+}
+
+function request_password_reset(): void
+{
+    $email = post_value('email');
+    $sent = false;
+    if (valid_email($email)) {
+        $stmt = db()->prepare('SELECT id, nombre FROM usuarios WHERE LOWER(email) = LOWER(?)');
+        $stmt->execute([$email]);
+        $user = $stmt->fetch();
+        if ($user) {
+            $token = bin2hex(random_bytes(32));
+            $expires = date('Y-m-d H:i:s', time() + 3600);
+            db()->prepare('UPDATE usuarios SET reset_token=?, reset_expira_en=? WHERE id=?')->execute([$token, $expires, $user['id']]);
+            $link = base_url() . '/restablecer?token=' . rawurlencode($token);
+            $sent = send_app_email($email, 'Restablecer contrasena - ' . APP_NAME, "Hola " . $user['nombre'] . ",\n\nPuedes restablecer tu contrasena desde este enlace:\n{$link}\n\nEl enlace caduca en 1 hora.");
+            if (!$sent) {
+                create_internal_admin_message('Solicitud de nueva contrasena', $email, 'El usuario ha pedido recuperar la contrasena, pero InfinityFree no ha enviado el email. Cambia la contrasena manualmente desde Admin > Usuarios y avisa al usuario por el canal de contacto.');
+            }
+        }
+    }
+    if ($sent) {
+        flash('success', 'Si el email existe, te hemos enviado instrucciones para restablecer la contrasena.');
+    } else {
+        flash('error', 'El hosting no ha enviado el email. Si tu cuenta existe, se ha avisado a administracion para cambiar la contrasena manualmente.');
+    }
+    redirect_to('/recuperar');
+}
+
+function reset_password(): void
+{
+    $token = trim((string)($_POST['token'] ?? ''));
+    $password = (string)($_POST['password'] ?? '');
+    if (strlen($password) < 8) {
+        flash('error', 'La nueva contrasena debe tener al menos 8 caracteres.');
+        redirect_to('/restablecer?token=' . rawurlencode($token));
+    }
+    $stmt = db()->prepare('SELECT id FROM usuarios WHERE reset_token=? AND reset_expira_en >= ?');
+    $stmt->execute([$token, madrid_now()]);
+    $user = $stmt->fetch();
+    if (!$user) {
+        flash('error', 'El enlace no es valido o ha caducado.');
+        redirect_to('/recuperar');
+    }
+    db()->prepare('UPDATE usuarios SET password=?, reset_token=NULL, reset_expira_en=NULL, actualizado_en=? WHERE id=?')->execute([password_hash($password, PASSWORD_DEFAULT), madrid_now(), $user['id']]);
+    flash('success', 'Contrasena actualizada. Ya puedes iniciar sesion.');
+    redirect_to('/login');
+}
+
+function save_message(): void
+{
+    $user = current_user();
+    $approvedUser = $user && (bool)$user['acceso_concedido'];
+    if (!$user) {
+        flash('mensajeError', 'Inicia sesion o registrate para enviar un mensaje.');
+        redirect_to('/login');
+    }
+    $origin = $_SERVER['HTTP_REFERER'] ?? '/index';
+    $target = parse_url($origin, PHP_URL_PATH) ?: '/index';
+    if (post_value('website') !== '') {
+        flash('mensajeEnviado', 'Mensaje enviado correctamente.');
+        redirect_to($target);
+    }
+    if (!empty($_SESSION['ultimo_mensaje']) && time() - (int)$_SESSION['ultimo_mensaje'] < 30) {
+        flash('mensajeError', 'Espera unos segundos antes de enviar otro mensaje.');
+        redirect_to($target);
+    }
+    $nombre = trim($user['nombre'] . ' ' . $user['apellidos']);
+    $email = $user['email'];
+    $mensaje = post_value('message');
+    if (strlen($nombre) < 2 || strlen($nombre) > 120 || !valid_email($email) || strlen($email) > 180 || strlen($mensaje) < 10 || strlen($mensaje) > 2000) {
+        flash('mensajeError', 'Revisa nombre, email y mensaje antes de enviar.');
+        redirect_to($target);
+    }
+    $stmt = db()->prepare('INSERT INTO mensajes (nombre, email, mensaje, creado_en) VALUES (?, ?, ?, ?)');
+    $stmt->execute([$nombre, $email, $mensaje, madrid_now()]);
+    send_app_email(admin_notification_email(), 'Nuevo mensaje de contacto', "Nuevo mensaje de {$nombre} <{$email}>:\n\n{$mensaje}");
+    send_app_email($email, 'Mensaje recibido - ' . APP_NAME, "Hola {$nombre},\n\nHemos recibido tu mensaje. Te responderemos lo antes posible.\n\n---\n{$mensaje}");
+    $_SESSION['ultimo_mensaje'] = time();
+    flash('mensajeEnviado', 'Mensaje enviado correctamente.');
+    redirect_to($target);
+}
+
+function save_profile(): void
+{
+    $user = require_login();
+    $nombre = post_value('nombre');
+    $apellidos = post_value('apellidos');
+    if (strlen($nombre) < 2 || strlen($apellidos) < 2) {
+        flash('error', 'Nombre y apellidos deben tener al menos 2 caracteres.');
+        redirect_to('/perfil');
+    }
+    $passwordNueva = (string)($_POST['password_nueva'] ?? '');
+    if ($passwordNueva !== '') {
+        if (!strong_password($passwordNueva) || !password_verify((string)($_POST['password_actual'] ?? ''), $user['password'])) {
+            flash('error', 'Revisa la contrasena actual y usa una nueva de al menos 8 caracteres con letras y numeros.');
+            redirect_to('/perfil');
+        }
+        $stmt = db()->prepare('UPDATE usuarios SET nombre=?, apellidos=?, telefono=?, password=?, actualizado_en=? WHERE id=?');
+        $stmt->execute([$nombre, $apellidos, null_or_text(post_value('telefono')), password_hash($passwordNueva, PASSWORD_DEFAULT), madrid_now(), $user['id']]);
+    } else {
+        $stmt = db()->prepare('UPDATE usuarios SET nombre=?, apellidos=?, telefono=?, actualizado_en=? WHERE id=?');
+        $stmt->execute([$nombre, $apellidos, null_or_text(post_value('telefono')), madrid_now(), $user['id']]);
+    }
+    flash('success', 'Perfil actualizado correctamente.');
+    redirect_to('/perfil');
+}
+
+function handle_admin_post(string $path): void
+{
+    require_admin();
+    if (preg_match('#^/admin/usuarios/(\d+)/(conceder|revocar|borrar)$#', $path, $m)) {
+        admin_user_action((int)$m[1], $m[2]);
+    }
+    if (preg_match('#^/admin/usuarios/(\d+)/editar$#', $path, $m)) {
+        admin_save_user((int)$m[1]);
+    }
+    if (preg_match('#^/admin/mensajes/(\d+)/(leido|no-leido|respondido|no-respondido|archivar|restaurar|borrar|prioridad-normal|prioridad-importante|prioridad-urgente)$#', $path, $m)) {
+        admin_message_action((int)$m[1], $m[2]);
+    }
+    if ($path === '/admin/email/probar') {
+        admin_send_test_email();
+    }
+    if ($path === '/admin/configuracion') {
+        $stmt = db()->prepare('UPDATE configuracion_web SET email_contacto=?, direccion_contacto=?, whatsapp_contacto=? ORDER BY id LIMIT 1');
+        $stmt->execute([post_value('email_contacto'), post_value('direccion_contacto'), post_value('whatsapp_contacto')]);
+        admin_log('Actualizar configuracion', 'Contacto y ajustes generales');
+        flash('success', 'Configuracion actualizada correctamente.');
+        redirect_to('/admin/configuracion');
+    }
+    if ($path === '/admin/mantenimiento/guardar') {
+        $message = post_value('mensaje_mantenimiento') ?: 'Estamos haciendo cambios en la web. Vuelve a intentarlo en unos minutos.';
+        $stmt = db()->prepare('UPDATE configuracion_web SET mensaje_mantenimiento=? ORDER BY id LIMIT 1');
+        $stmt->execute([$message]);
+        admin_log('Actualizar mantenimiento', 'Mensaje de mantenimiento');
+        flash('success', 'Mensaje de mantenimiento guardado.');
+        redirect_to('/admin/mantenimiento');
+    }
+    if ($path === '/admin/mantenimiento/cambiar') {
+        db()->exec('UPDATE configuracion_web SET mantenimiento_activo = IF(mantenimiento_activo = 1, 0, 1) ORDER BY id LIMIT 1');
+        admin_log('Cambiar mantenimiento', 'Cambio rapido desde panel');
+        flash('success', 'Estado de mantenimiento actualizado.');
+        redirect_to('/admin/mantenimiento');
+    }
+    redirect_to('/admin');
+}
+
+function admin_user_action(int $id, string $action): void
+{
+    $user = find_user($id);
+    if (!$user) {
+        redirect_to('/admin/usuarios');
+    }
+    if ($action === 'conceder') {
+        db()->prepare('UPDATE usuarios SET acceso_concedido=1, actualizado_en=? WHERE id=?')->execute([madrid_now(), $id]);
+        send_app_email($user['email'], 'Cuenta aprobada - ' . APP_NAME, "Hola " . $user['nombre'] . ",\n\nTu cuenta ya ha sido aprobada. Ya puedes iniciar sesion y acceder a las secciones privadas de la web.\n\n" . base_url() . "/login");
+        admin_log('Conceder acceso', 'Usuario ID ' . $id);
+        flash('success', 'Acceso concedido correctamente.');
+    } elseif ($action === 'revocar') {
+        if ($user['role'] === 'ADMIN' && count_admins(true) <= 1) {
+            flash('error', 'No puedes revocar el acceso al ultimo administrador activo.');
+        } else {
+            db()->prepare('UPDATE usuarios SET acceso_concedido=0, actualizado_en=? WHERE id=?')->execute([madrid_now(), $id]);
+            admin_log('Revocar acceso', 'Usuario ID ' . $id);
+            flash('success', 'Acceso revocado correctamente.');
+        }
+    } elseif ($action === 'borrar') {
+        if ($user['role'] === 'ADMIN' && count_admins(false) <= 1) {
+            flash('error', 'No puedes borrar el ultimo administrador.');
+        } else {
+            db()->prepare('DELETE FROM usuarios WHERE id=?')->execute([$id]);
+            admin_log('Borrar usuario', $user['email']);
+            flash('success', 'Usuario borrado correctamente.');
+        }
+    }
+    $returnTo = (string)($_POST['_return'] ?? '/admin/usuarios');
+    redirect_to(str_starts_with($returnTo, '/admin/') ? $returnTo : '/admin/usuarios');
+}
+
+function admin_save_user(int $id): void
+{
+    $user = find_user($id);
+    if (!$user) {
+        redirect_to('/admin/usuarios');
+    }
+    $nombre = post_value('nombre');
+    $apellidos = post_value('apellidos');
+    $email = post_value('email');
+    $role = in_array($_POST['role'] ?? '', ['ADMIN', 'USER'], true) ? $_POST['role'] : 'USER';
+    if (strlen($nombre) < 2 || strlen($apellidos) < 2 || !valid_email($email)) {
+        flash('error', 'Revisa nombre, apellidos y email.');
+        redirect_to('/admin/usuarios/' . $id . '/editar');
+    }
+    if ($user['role'] === 'ADMIN' && $role !== 'ADMIN' && count_admins(false) <= 1) {
+        flash('error', 'No puedes quitar el rol al ultimo administrador.');
+        redirect_to('/admin/usuarios/' . $id . '/editar');
+    }
+    $password = (string)($_POST['password_nueva'] ?? '');
+    if ($password !== '') {
+        if (!strong_password($password)) {
+            flash('error', 'La nueva contrasena debe tener al menos 8 caracteres e incluir letras y numeros.');
+            redirect_to('/admin/usuarios/' . $id . '/editar');
+        }
+        $stmt = db()->prepare('UPDATE usuarios SET nombre=?, apellidos=?, email=?, telefono=?, observaciones=?, role=?, acceso_concedido=?, email_verificado=?, password=?, actualizado_en=? WHERE id=?');
+        $stmt->execute([$nombre, $apellidos, $email, null_or_text(post_value('telefono')), null_or_text(post_value('observaciones')), $role, isset($_POST['acceso_concedido']) ? 1 : 0, isset($_POST['email_verificado']) ? 1 : 0, password_hash($password, PASSWORD_DEFAULT), madrid_now(), $id]);
+    } else {
+        $stmt = db()->prepare('UPDATE usuarios SET nombre=?, apellidos=?, email=?, telefono=?, observaciones=?, role=?, acceso_concedido=?, email_verificado=?, actualizado_en=? WHERE id=?');
+        $stmt->execute([$nombre, $apellidos, $email, null_or_text(post_value('telefono')), null_or_text(post_value('observaciones')), $role, isset($_POST['acceso_concedido']) ? 1 : 0, isset($_POST['email_verificado']) ? 1 : 0, madrid_now(), $id]);
+    }
+    admin_log('Editar usuario', $email);
+    flash('success', 'Usuario actualizado correctamente.');
+    redirect_to('/admin/usuarios');
+}
+
+function admin_message_action(int $id, string $action): void
+{
+    if ($action === 'leido') {
+        db()->prepare('UPDATE mensajes SET leido=1 WHERE id=?')->execute([$id]);
+        admin_log('Marcar mensaje leido', 'Mensaje ID ' . $id);
+    } elseif ($action === 'no-leido') {
+        db()->prepare('UPDATE mensajes SET leido=0 WHERE id=?')->execute([$id]);
+        admin_log('Marcar mensaje no leido', 'Mensaje ID ' . $id);
+    } elseif ($action === 'respondido') {
+        db()->prepare('UPDATE mensajes SET leido=1, respondido=1 WHERE id=?')->execute([$id]);
+        admin_log('Marcar mensaje respondido', 'Mensaje ID ' . $id);
+    } elseif ($action === 'no-respondido') {
+        db()->prepare('UPDATE mensajes SET respondido=0 WHERE id=?')->execute([$id]);
+        admin_log('Quitar mensaje respondido', 'Mensaje ID ' . $id);
+    } elseif ($action === 'archivar') {
+        db()->prepare('UPDATE mensajes SET archivado=1 WHERE id=?')->execute([$id]);
+        admin_log('Archivar mensaje', 'Mensaje ID ' . $id);
+    } elseif ($action === 'restaurar') {
+        db()->prepare('UPDATE mensajes SET archivado=0 WHERE id=?')->execute([$id]);
+        admin_log('Restaurar mensaje', 'Mensaje ID ' . $id);
+    } elseif (str_starts_with($action, 'prioridad-')) {
+        $priority = str_replace('prioridad-', '', $action);
+        if (!in_array($priority, ['normal', 'importante', 'urgente'], true)) {
+            $priority = 'normal';
+        }
+        db()->prepare('UPDATE mensajes SET prioridad=? WHERE id=?')->execute([$priority, $id]);
+        admin_log('Cambiar prioridad mensaje', 'Mensaje ID ' . $id . ' prioridad ' . $priority);
+    } else {
+        db()->prepare('DELETE FROM mensajes WHERE id=?')->execute([$id]);
+        admin_log('Borrar mensaje', 'Mensaje ID ' . $id);
+    }
+    $returnTo = (string)($_POST['_return'] ?? '/admin/mensajes');
+    redirect_to(str_starts_with($returnTo, '/admin/mensajes') ? $returnTo : '/admin/mensajes');
+}
+
+function admin_send_test_email(): void
+{
+    $to = post_value('email_prueba') ?: admin_notification_email();
+    if (!valid_email($to)) {
+        flash('error', 'Escribe un email valido para la prueba.');
+        redirect_to('/admin/email');
+    }
+    $ok = send_app_email($to, 'Prueba de email - ' . APP_NAME, "Si recibes este correo, Brevo esta funcionando correctamente.\n\nFecha: " . madrid_now());
+    admin_log('Probar email', $to . ' resultado ' . ($ok ? 'ok' : 'fallo'));
+    flash($ok ? 'success' : 'error', $ok ? 'Email de prueba enviado correctamente.' : 'No se pudo enviar el email de prueba. Revisa Brevo y el remitente verificado.');
+    redirect_to('/admin/email');
+}
+
+function render_page(string $page): void
+{
+    $titles = [
+        'index' => 'Inicio', 'presentacion' => 'Presentacion', 'faq' => 'Preguntas frecuentes', 'fases' => 'Fases', 'fase0' => 'Fase 0', 'fase1' => 'Fase 1', 'fase2' => 'Fase 2', 'fase3' => 'Fase 3', 'fase4' => 'Fase 4', 'fase5' => 'Fase 5', 'fase6' => 'Fase 6', 'fase7' => 'Fase 7', 'fase8' => 'Fase 8', 'fase9' => 'Fase 9',
+        'recursos' => 'Recursos', 'consejos' => 'Consejos', 'buscar' => 'Buscar', 'privacidad' => 'Privacidad', 'cookies' => 'Cookies', 'login' => 'Iniciar sesion', 'registro' => 'Registro', 'recuperar' => 'Recuperar contrasena', 'restablecer' => 'Nueva contrasena', 'confirmar-email' => 'Confirmar email', 'perfil' => 'Mi perfil', 'pendiente' => 'Cuenta pendiente', 'sin-acceso' => 'Sin acceso', 'mantenimiento' => 'Mantenimiento'
+    ];
+    render_layout($titles[$page] ?? APP_NAME, $page, function () use ($page) {
+        match ($page) {
+            'index' => home_page(),
+            'presentacion' => legacy_template_page('presentacion'),
+            'faq' => faq_page(),
+            'fases' => legacy_template_page('fases'),
+            'fase0', 'fase1', 'fase2', 'fase3', 'fase4', 'fase5', 'fase6', 'fase7', 'fase8', 'fase9' => legacy_template_page($page),
+            'recursos' => legacy_template_page('recursos'),
+            'consejos' => legacy_template_page('consejos'),
+            'buscar' => search_page(),
+            'privacidad' => privacy_page(),
+            'cookies' => cookies_page(),
+            'login' => login_page(),
+            'registro' => register_page(),
+            'recuperar' => recover_page(),
+            'restablecer' => reset_page(),
+            'confirmar-email' => confirm_email(),
+            'perfil' => profile_page(),
+            'pendiente' => pending_page(),
+            'sin-acceso' => no_access_page(),
+            'mantenimiento' => maintenance_page(site_config()),
+            default => print_section('Pagina', '<p>Contenido no disponible.</p>'),
+        };
+    });
+}
+
+function render_layout(string $title, string $current, callable $content): void
+{
+    $user = current_user();
+    $approvedUser = $user && (bool)$user['acceso_concedido'];
+    $config = site_config();
+    $newMessages = 0;
+    if (is_admin($user)) {
+        $newMessages = (int)db()->query('SELECT COUNT(*) FROM mensajes WHERE leido=0')->fetchColumn();
+    }
+    ?><!DOCTYPE HTML>
+<html lang="es">
+<head>
+    <title><?= e($title) ?> - <?= APP_NAME ?></title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <link rel="stylesheet" href="/assets/css/main.css" />
+    <link rel="stylesheet" href="/assets/css/custom.css" />
+    <noscript><link rel="stylesheet" href="/assets/css/noscript.css" /></noscript>
+</head>
+<body class="is-preload">
+<div id="wrapper">
+    <header id="header" class="<?= $current === 'index' ? 'alt' : '' ?>">
+        <a href="/index" class="logo"><strong><?= APP_NAME ?></strong></a>
+        <nav><a href="#menu">Menu</a></nav>
+    </header>
+    <nav id="menu">
+        <ul class="links">
+            <?php menu_link('/index', 'Inicio', $current === 'index'); ?>
+            <?php menu_link('/presentacion', 'Presentacion', $current === 'presentacion'); ?>
+            <?php menu_link('/faq', 'FAQ', $current === 'faq'); ?>
+            <?php if ($approvedUser): ?>
+                <?php menu_link('/fases', 'Fases', str_starts_with($current, 'fase')); ?>
+                <?php menu_link('/recursos', 'Recursos', $current === 'recursos'); ?>
+                <?php menu_link('/consejos', 'Consejos', $current === 'consejos'); ?>
+                <?php menu_link('/buscar', 'Buscar', $current === 'buscar'); ?>
+            <?php endif; ?>
+            <?php if ($user): ?>
+                <?php menu_link('/perfil', 'Mi perfil', $current === 'perfil'); ?>
+            <?php endif; ?>
+            <?php if ($approvedUser && is_admin($user)): ?>
+                <?php menu_link('/admin', 'Panel', $current === 'admin'); ?>
+                <?php menu_link('/admin/usuarios', 'Usuarios', $current === 'usuarios'); ?>
+                <?php menu_link('/admin/mensajes', 'Mensajes' . ($newMessages ? ' (' . $newMessages . ')' : ''), $current === 'mensajes'); ?>
+                <?php menu_link('/admin/configuracion', 'Contacto', $current === 'configuracion'); ?>
+                <?php menu_link('/admin/email', 'Email', $current === 'email'); ?>
+                <?php menu_link('/admin/mantenimiento', 'Mantenimiento' . ((bool)$config['mantenimiento_activo'] ? ' activo' : ''), $current === 'mantenimiento-admin'); ?>
+                <?php menu_link('/admin/historial', 'Historial', $current === 'historial'); ?>
+                <?php menu_link('/admin/copias', 'Copias', $current === 'copias'); ?>
+            <?php endif; ?>
+            <?php menu_link('/privacidad', 'Privacidad', $current === 'privacidad'); ?>
+        </ul>
+        <ul class="actions stacked">
+            <?php if (!$user): ?>
+                <li><a href="/registro" class="button primary fit">Registrate</a></li>
+                <li><a href="/login" class="button fit">Inicia sesion</a></li>
+            <?php else: ?>
+                <li><form method="post" action="/logout"><input type="hidden" name="_csrf" value="<?= csrf_token() ?>"><input type="submit" class="button fit" value="Cerrar sesion"></form></li>
+            <?php endif; ?>
+        </ul>
+    </nav>
+    <?php $content(); ?>
+    <?php contact_section($config, $user); ?>
+    <footer id="footer"><div class="inner"><ul class="copyright"><li>&copy; <?= APP_NAME ?></li><li><a href="/privacidad">Privacidad</a></li><li><a href="/cookies">Cookies</a></li><li><a href="#contact">Contacto</a></li></ul></div></footer>
+</div>
+<script src="/assets/js/jquery.min.js"></script>
+<script src="/assets/js/jquery.scrolly.min.js"></script>
+<script src="/assets/js/jquery.scrollex.min.js"></script>
+<script src="/assets/js/browser.min.js"></script>
+<script src="/assets/js/breakpoints.min.js"></script>
+<script src="/assets/js/util.js"></script>
+<script src="/assets/js/main.js"></script>
+<script src="/assets/js/carrousel.js"></script>
+<script src="/assets/js/menu-fallback.js"></script>
+</body>
+</html><?php
+}
+
+function menu_link(string $href, string $label, bool $active): void
+{
+    echo '<li><a href="' . e($href) . '"' . ($active ? ' class="active"' : '') . '>' . e($label) . '</a></li>';
+}
+
+function print_section(string $heading, string $html): void
+{
+    echo '<div id="main" class="alt"><section><div class="inner"><header class="major"><h1>' . e($heading) . '</h1></header>' . $html . '</div></section></div>';
+}
+
+function status_page(string $heading, string $message, array $actions = []): void
+{
+    $html = '<div class="status-page"><p class="notice">' . e($message) . '</p>';
+    if ($actions) {
+        $html .= '<ul class="actions">';
+        foreach ($actions as $i => $action) {
+            [$href, $label] = $action;
+            $class = $i === 0 ? 'button primary' : 'button';
+            $html .= '<li><a class="' . $class . '" href="' . e($href) . '">' . e($label) . '</a></li>';
+        }
+        $html .= '</ul>';
+    }
+    $html .= '</div>';
+    print_section($heading, $html);
+}
+
+function legacy_template_page(string $template): void
+{
+    $file = find_legacy_template($template);
+    if (!is_file($file)) {
+        fallback_content_page($template);
+        return;
+    }
+
+    $html = file_get_contents($file) ?: '';
+    $start = stripos($html, '<div id="main"');
+    if ($start === false) {
+        fallback_content_page($template);
+        return;
+    }
+
+    $endMarkers = ['<!-- Contact -->', '<section th:replace="~{fragments :: contact}"></section>', '<footer th:replace', '<!-- Footer -->'];
+    $end = false;
+    foreach ($endMarkers as $marker) {
+        $pos = stripos($html, $marker, $start);
+        if ($pos !== false && ($end === false || $pos < $end)) {
+            $end = $pos;
+        }
+    }
+    if ($end === false) {
+        $end = stripos($html, '<!-- Scripts -->', $start);
+    }
+    $content = $end !== false ? substr($html, $start, $end - $start) : substr($html, $start);
+    echo clean_legacy_html($content);
+}
+
+function find_legacy_template(string $template): string
+{
+    $candidates = [
+        __DIR__ . '/templates/' . $template . '.html',
+        __DIR__ . '/templates_original/' . $template . '.html',
+        __DIR__ . '/templates/templates_original/' . $template . '.html',
+        __DIR__ . '/templates_original/templates/' . $template . '.html',
+    ];
+    foreach ($candidates as $candidate) {
+        if (is_file($candidate)) {
+            return $candidate;
+        }
+    }
+    return $candidates[0];
+}
+
+function fallback_content_page(string $page): void
+{
+    if ($page === 'fases') {
+        phases_page();
+        return;
+    }
+    if (preg_match('/^fase[0-9]$/', $page)) {
+        phase_page($page);
+        return;
+    }
+    if ($page === 'recursos') {
+        resources_page();
+        return;
+    }
+    if ($page === 'consejos') {
+        print_section('Consejos', '<ul><li>Avanza con constancia y sin forzar.</li><li>Anota sensaciones despues de cada sesion.</li><li>Si aparece dolor intenso, para y consulta con un profesional.</li></ul>');
+        return;
+    }
+    if ($page === 'presentacion') {
+        print_section('Presentacion', '<p>Este espacio organiza el proceso de recuperacion en fases claras, con recursos y consejos para avanzar paso a paso.</p>');
+        return;
+    }
+    if ($page === 'privacidad') {
+        print_section('Privacidad', '<p>Los datos de registro y contacto se usan solo para gestionar el acceso, responder mensajes y administrar la web.</p>');
+        return;
+    }
+    if ($page === 'pendiente') {
+        print_section('Cuenta pendiente', '<p>Tu cuenta se ha creado correctamente y queda pendiente de aprobacion por un administrador.</p>');
+        return;
+    }
+    if ($page === 'sin-acceso') {
+        print_section('Sin acceso', '<p>No tienes permiso para ver esta zona.</p>');
+        return;
+    }
+    print_section('Contenido no disponible', '<p>No se encontro la plantilla original.</p>');
+}
+
+function clean_legacy_html(string $html): string
+{
+    $html = preg_replace('/\s+xmlns(:[a-zA-Z0-9_-]+)?="[^"]*"/', '', $html) ?? $html;
+    $html = preg_replace('/\s+(th|sec):[a-zA-Z0-9_-]+="[^"]*"/', '', $html) ?? $html;
+    $html = preg_replace('/\s+th:[a-zA-Z0-9_-]+="[^"]*"/', '', $html) ?? $html;
+    $html = str_replace(
+        ['href="@{/login}"', 'href="@{/registro}"', 'href="@{/index}"', 'href="@{/admin}"'],
+        ['href="/login"', 'href="/registro"', 'href="/index"', 'href="/admin"'],
+        $html
+    );
+    $html = preg_replace('/\s+th:href="\@\{([^"]+)\}"/', '', $html) ?? $html;
+    return $html;
+}
+
+function home_page(): void
+{
+    $user = current_user();
+    ?><section id="banner" class="major"><div class="inner"><header class="major"><h1><?= APP_NAME ?></h1></header><div class="content"><p>Accede a las fases, recursos y consejos organizados para seguir el proceso paso a paso.</p><ul class="actions"><li><a href="#one" class="button next scrolly">Continuar</a></li><?php if (is_admin()): ?><li><a href="/admin" class="button primary">Panel</a></li><?php endif; ?></ul></div></div></section>
+<?php if ($user && empty($user['acceso_concedido'])): ?>
+<div id="main" class="alt pending-home-notice"><section><div class="inner">
+    <p class="notice">Tu cuenta esta pendiente de aprobacion. Puedes ver Inicio y Presentacion mientras se revisa.</p>
+    <ul class="actions">
+        <li><a class="button primary" href="/perfil">Ver mi perfil</a></li>
+    </ul>
+</div></section></div>
+<?php endif; ?>
+<div id="main"><section id="one" class="tiles">
+<?php foreach ([['Presentacion','/presentacion','Informacion general del proyecto','pic03.jpg'],['Fases','/fases','Todas las fases de recuperacion','pic01.jpg'],['Recursos','/recursos','Material de apoyo y documentos','pic02.jpg'],['Consejos','/consejos','Consejos sobre ejercicios','pic04.jpg']] as $tile): ?>
+<article><span class="image"><img src="/images/<?= e($tile[3]) ?>" alt=""></span><header class="major"><h3><a href="<?= e($tile[1]) ?>" class="link"><?= e($tile[0]) ?></a></h3><p><?= e($tile[2]) ?></p></header></article>
+<?php endforeach; ?>
+</section></div><?php
+}
+
+function phases_page(): void
+{
+    $html = '<p>El plan se divide en diez fases, desde el pre-operatorio hasta la vuelta completa a la actividad.</p><div class="dashboard-actions-grid">';
+    for ($i = 0; $i <= 9; $i++) {
+        $html .= '<a class="button" href="/fase' . $i . '">Fase ' . $i . '</a> ';
+    }
+    $html .= '</div>';
+    print_section('Fases', $html);
+}
+
+function phase_page(string $page): void
+{
+    $number = (int)str_replace('fase', '', $page);
+    $texts = [
+        0 => 'Pre-operatorio (Semanas -2 a 0). Preparacion antes de la cirugia.',
+        1 => 'Post-operatorio (Semanas 0 a 6). Primeras semanas tras la cirugia: movilidad, extension y activacion muscular.',
+        2 => 'Post-operatorio (Semanas 6 a 8). Consolidacion de la extension y trabajo de fuerza y control.',
+        3 => 'Post-operatorio (Semanas 8 a 12). Progresion de fuerza y control de movimiento.',
+        4 => 'Post-operatorio (Semanas 12 a 20). Fuerza progresiva y ejercicios funcionales.',
+        5 => 'Post-operatorio (Semanas 20 a 24). Aumento progresivo de carga.',
+        6 => 'Post-operatorio (Semanas 24 a 32). Preparacion para la vuelta al entrenamiento.',
+        7 => 'Return to train (Semanas 32 a 36). Vuelta progresiva al entrenamiento.',
+        8 => 'Return to play (Semanas 36 a 40). Vuelta a la competicion.',
+        9 => 'Return to complete (Semana 40 en adelante). Vuelta completa a la actividad.',
+    ];
+    print_section('Fase ' . $number, '<p>' . e($texts[$number] ?? 'Contenido de la fase.') . '</p><ul><li>Calienta antes de empezar.</li><li>Trabaja sin dolor intenso.</li><li>Registra avances y dudas.</li></ul><p><a class="button" href="/fases">Volver a fases</a></p>');
+}
+
+function resources_page(): void
+{
+    print_section('Recursos', '<p>Material de apoyo para consultar durante el proceso.</p><ul><li><a href="/DocRecursos/Prueba.pdf" target="_blank" rel="noopener">Documento PDF de prueba</a></li></ul><span class="image main"><img src="/images/banner.jpg" alt=""></span>');
+}
+
+function search_page(): void
+{
+    $q = trim((string)($_GET['q'] ?? ''));
+    $results = array_filter(page_catalog(), fn($p) => $q === '' || str_contains(strtolower(implode(' ', $p)), strtolower($q)));
+    ?><div id="main" class="alt"><section><div class="inner"><header class="major"><h1>Buscar</h1></header>
+    <form method="get" action="/buscar"><div class="fields"><div class="field"><input type="search" name="q" value="<?= e($q) ?>" placeholder="Buscar"></div></div><ul class="actions"><li><input class="primary" type="submit" value="Buscar"></li></ul></form>
+    <table><tbody><?php foreach ($results as $p): ?><tr><td><strong><a href="<?= e($p['url']) ?>"><?= e($p['titulo']) ?></a></strong><br><small><?= e($p['tipo']) ?></small></td><td><?= e($p['descripcion']) ?></td></tr><?php endforeach; ?></tbody></table>
+    </div></section></div><?php
+}
+
+function faq_page(): void
+{
+    $html = '<div class="faq-list">'
+        . '<article><h3>Como solicito acceso?</h3><p>Registrate desde la web. Tu cuenta quedara pendiente hasta que administracion la revise.</p></article>'
+        . '<article><h3>Por que no puedo ver las fases?</h3><p>Las fases y recursos son privados. Si tu cuenta esta pendiente, solo veras Inicio y Presentacion.</p></article>'
+        . '<article><h3>Cuanto tarda la aprobacion?</h3><p>Depende de la revision manual. Puedes enviar un mensaje desde Contacto si necesitas consultar el estado.</p></article>'
+        . '<article><h3>No me llega el email de recuperar contrasena</h3><p>La web intentara enviarlo por Brevo. Si falla, se crea un aviso interno para que administracion pueda cambiarla manualmente.</p></article>'
+        . '<article><h3>Puedo cambiar mis datos?</h3><p>Si has iniciado sesion, entra en Mi perfil para actualizar nombre, telefono y contrasena.</p></article>'
+        . '</div>';
+    print_section('Preguntas frecuentes', $html);
+}
+
+function recover_page(): void
+{
+    print_section('Recuperar contrasena', notices() . '<p>Escribe el email de tu cuenta. La web intentara enviar un enlace; si InfinityFree no lo permite, se avisara a administracion para cambiarla manualmente.</p><form method="post" action="/recuperar"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><div class="fields"><div class="field"><label>Email</label><input type="email" name="email" required></div></div><ul class="actions"><li><input class="primary" type="submit" value="Solicitar nueva contrasena"></li><li><a class="button" href="/login">Volver</a></li></ul></form>');
+}
+
+function reset_page(): void
+{
+    $token = trim((string)($_GET['token'] ?? $_POST['token'] ?? ''));
+    if ($token === '') {
+        print_section('Nueva contrasena', notices() . '<p class="notice error">El enlace no es valido o esta incompleto.</p><p><a class="button" href="/recuperar">Pedir otro enlace</a></p>');
+        return;
+    }
+    print_section('Nueva contrasena', notices() . '<form method="post" action="/restablecer"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><input type="hidden" name="token" value="' . e($token) . '"><div class="fields"><div class="field"><label>Nueva contrasena</label><input type="password" name="password" minlength="8" required></div></div><ul class="actions"><li><input class="primary" type="submit" value="Guardar contrasena"></li></ul></form>');
+}
+
+function login_page(): void
+{
+    $notice = isset($_GET['logout']) ? '<p class="notice success">Sesion cerrada correctamente.</p>' : '';
+    $notice .= isset($_GET['error']) ? '<p class="notice error">No hemos podido iniciar sesion. Revisa email y contrasena.</p>' : '';
+    $notice .= isset($_GET['blocked']) ? '<p class="notice error">Demasiados intentos. Espera unos minutos y vuelve a probar.</p>' : '';
+    print_section('Iniciar sesion', $notice . '<form method="post" action="/login"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><div class="fields"><div class="field"><label>Email</label><input type="email" name="username" required></div><div class="field"><label>Contrasena</label><input type="password" name="password" required></div></div><ul class="actions"><li><input type="submit" value="Entrar" class="primary"></li><li><a href="/registro" class="button">Crear cuenta</a></li><li><a href="/recuperar" class="button">He olvidado mi contrasena</a></li></ul></form>');
+}
+
+function register_page(): void
+{
+    $error = flash('error');
+    $html = ($error ? '<p class="notice error">' . e($error) . '</p>' : '') . '<form method="post" action="/registro"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><div class="fields"><div class="field half"><label>Nombre</label><input name="nombre" required></div><div class="field half"><label>Apellidos</label><input name="apellidos" required></div><div class="field half"><label>Email</label><input type="email" name="email" required></div><div class="field half"><label>Telefono</label><input name="telefono"></div><div class="field"><label>Contrasena</label><input type="password" name="password" minlength="8" required><small>Minimo 8 caracteres, con letras y numeros.</small></div><div class="field"><label>Motivo por el que solicitas acceso</label><textarea name="observaciones" rows="4" maxlength="500" placeholder="Cuéntanos brevemente por que necesitas acceso"></textarea></div></div><ul class="actions"><li><input class="primary" type="submit" value="Crear cuenta"></li></ul></form>';
+    print_section('Registro', $html);
+}
+
+function profile_page(): void
+{
+    $user = require_login();
+    $error = flash('error');
+    $success = flash('success');
+    $html = ($error ? '<p class="notice error">' . e($error) . '</p>' : '') . ($success ? '<p class="notice success">' . e($success) . '</p>' : '');
+    $estado = (bool)$user['acceso_concedido'] ? '<span class="status approved">Aprobada</span>' : '<span class="status pending">Pendiente</span>';
+    $html .= '<div class="profile-summary"><article><strong>Estado</strong>' . $estado . '</article><article><strong>Registro</strong>' . e((string)$user['creado_en']) . '</article><article><strong>Ultimo acceso</strong>' . e((string)($user['ultimo_login_en'] ?? '')) . '</article></div>';
+    $html .= '<form method="post" action="/perfil"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><div class="fields"><div class="field half"><label>Nombre</label><input name="nombre" value="' . e($user['nombre']) . '" required></div><div class="field half"><label>Apellidos</label><input name="apellidos" value="' . e($user['apellidos']) . '" required></div><div class="field half"><label>Email</label><input value="' . e($user['email']) . '" disabled></div><div class="field half"><label>Telefono</label><input name="telefono" value="' . e($user['telefono']) . '"></div><div class="field half"><label>Contrasena actual</label><input type="password" name="password_actual"></div><div class="field half"><label>Nueva contrasena</label><input type="password" name="password_nueva" minlength="8"></div></div><ul class="actions"><li><input class="primary" type="submit" value="Guardar"></li></ul></form>';
+    $html .= user_message_history($user);
+    print_section('Mi perfil', $html);
+}
+
+function privacy_page(): void
+{
+    print_section('Privacidad', '<p>Los datos de registro se usan para identificar la cuenta, revisar el acceso y permitir la comunicacion con la web.</p><ul><li>Los mensajes de contacto quedan guardados para poder responderlos y gestionarlos desde administracion.</li><li>Las cuentas pendientes solo pueden ver las zonas publicas hasta que un administrador apruebe el acceso.</li><li>Puedes pedir la revision o eliminacion de tus datos usando el email de contacto de la web.</li></ul><p><a class="button" href="/cookies">Ver politica de cookies</a></p>');
+}
+
+function cookies_page(): void
+{
+    print_section('Cookies', '<p>La web usa cookies tecnicas de sesion para mantener el inicio de sesion y proteger los formularios. No se usan cookies publicitarias.</p><ul><li>Cookie de sesion: necesaria para entrar, cerrar sesion y enviar formularios.</li><li>Token de seguridad: ayuda a evitar envios falsos de formularios.</li></ul><p><a class="button" href="/privacidad">Volver a privacidad</a></p>');
+}
+
+function pending_page(): void
+{
+    $config = site_config();
+    $whatsappUrl = whatsapp_url($config);
+    $email = trim((string)($config['email_contacto'] ?? ''));
+    $user = current_user();
+    $actions = '<ul class="actions">'
+        . '<li><a href="/index" class="button primary">Volver al inicio</a></li>'
+        . '<li><a href="/presentacion" class="button">Ver presentacion</a></li>';
+    if ($email !== '') {
+        $actions .= '<li><a href="mailto:' . e($email) . '" class="button">Email</a></li>';
+    }
+    if ($whatsappUrl !== '') {
+        $actions .= '<li><a href="' . e($whatsappUrl) . '" target="_blank" rel="noopener" class="button">WhatsApp</a></li>';
+    }
+    $actions .= '</ul>';
+
+    print_section(
+        'Solicitud enviada',
+        '<p class="notice">Tu cuenta se ha creado correctamente y esta pendiente de revision.</p>'
+        . '<p>Cuando se apruebe la cuenta, podras entrar a las secciones privadas de la web. Mientras tanto, puedes seguir viendo el inicio y la presentacion.</p>'
+        . '<p>Si necesitas consultar el estado de tu solicitud o acelerar la revision, usa el contacto de la web.</p>'
+        . $actions
+    );
+}
+
+function no_access_page(): void
+{
+    $user = current_user();
+    $message = $user && !(bool)$user['acceso_concedido']
+        ? 'Tu cuenta esta registrada, pero todavia esta pendiente de aprobacion. Puedes seguir viendo el inicio y la presentacion; cuando se apruebe, podras entrar a las fases y recursos privados.'
+        : 'No tienes permiso para ver esta zona.';
+
+    status_page('Sin acceso', $message, [['/index', 'Volver al inicio'], ['/presentacion', 'Ver presentacion'], ['#contact', 'Contactar']]);
+}
+
+function maintenance_page(array $config): void
+{
+    status_page('Mantenimiento', (string)$config['mensaje_mantenimiento'], [['javascript:history.back()', 'Volver atras'], ['/index', 'Ir al inicio']]);
+}
+
+function contact_section(array $config, ?array $user): void
+{
+    $sent = flash('mensajeEnviado');
+    $error = flash('mensajeError');
+    ?><section id="contact"><div class="inner"><section>
+    <?= $sent ? '<p class="notice success">' . e($sent) . '</p>' : '' ?>
+    <?= $error ? '<p class="notice error">' . e($error) . '</p>' : '' ?>
+    <?php if ($user): ?>
+        <form method="post" action="/mensajes"><input type="hidden" name="_csrf" value="<?= csrf_token() ?>"><div class="fields">
+            <div class="field">
+                <label>Mensaje</label>
+                <textarea name="message" rows="6" required minlength="10" maxlength="2000"></textarea>
+            </div>
+        </div><input type="hidden" name="website" value=""><ul class="actions"><li><input type="submit" value="Enviar mensaje" class="primary"></li><li><input type="reset" value="Limpiar"></li></ul></form>
+    <?php else: ?>
+        <p>Para poder enviar un mensaje tienes que estar registrado. Podras contactar aunque tu cuenta siga pendiente de aprobacion.</p>
+        <ul class="actions">
+            <li><a href="/registro" class="button primary">Registrate</a></li>
+            <li><a href="/login" class="button">Inicia sesion</a></li>
+        </ul>
+    <?php endif; ?>
+    </section><section class="split"><?php if ($config['email_contacto']): ?><section><div class="contact-method"><span class="icon solid alt fa-envelope"></span><h3>Email</h3><a href="mailto:<?= e($config['email_contacto']) ?>"><?= e($config['email_contacto']) ?></a></div></section><?php endif; ?><?php if ($config['whatsapp_contacto']): ?><section><div class="contact-method"><span class="icon brands alt fa-whatsapp"></span><h3>WhatsApp</h3><a href="<?= e(whatsapp_url($config)) ?>"><?= e($config['whatsapp_contacto']) ?></a></div></section><?php endif; ?></section></div></section><?php
+}
+
+function render_admin(string $path): void
+{
+    if ($path === '/admin/usuarios/exportar') export_users();
+    if ($path === '/admin/mensajes/exportar') export_messages();
+    if ($path === '/admin/copias/descargar') export_backup();
+    if ($path === '/admin/usuarios' || str_starts_with($path, '/admin/usuarios?')) render_admin_users();
+    elseif ($path === '/admin/solicitudes') render_admin_pending_requests();
+    elseif (preg_match('#^/admin/usuarios/(\d+)/editar$#', $path, $m)) render_admin_user_edit((int)$m[1]);
+    elseif ($path === '/admin/mensajes') render_admin_messages();
+    elseif ($path === '/admin/configuracion') render_admin_config();
+    elseif ($path === '/admin/email') render_admin_email();
+    elseif ($path === '/admin/mantenimiento') render_admin_maintenance();
+    elseif ($path === '/admin/historial') render_admin_history();
+    elseif ($path === '/admin/copias') render_admin_copies();
+    else render_admin_panel();
+}
+
+function render_admin_panel(): void
+{
+    $pdo = db();
+    $config = site_config();
+    $stats = [
+        ['usuarios pendientes', $pdo->query('SELECT COUNT(*) FROM usuarios WHERE acceso_concedido=0')->fetchColumn(), '/admin/usuarios?estado=pendientes'],
+        ['mensajes sin leer', $pdo->query('SELECT COUNT(*) FROM mensajes WHERE leido=0 AND archivado=0')->fetchColumn(), '/admin/mensajes?estado=nuevo'],
+        ['mensajes archivados', $pdo->query('SELECT COUNT(*) FROM mensajes WHERE archivado=1')->fetchColumn(), '/admin/mensajes?archivados=1'],
+        ['ultima copia', $config['ultima_copia_descargada'] ?: 'pendiente', '/admin/copias'],
+    ];
+    render_layout('Panel admin', 'admin', function () use ($stats, $config) {
+        echo '<div id="main" class="alt"><section><div class="inner"><header class="major"><h1>Panel de administracion</h1></header>';
+        echo notices();
+        if ((bool)$config['mantenimiento_activo']) echo '<p class="notice maintenance-alert">Modo mantenimiento activo.</p>';
+        echo '<div class="dashboard-grid">';
+        foreach ($stats as $item) {
+            [$label, $value, $href] = $item;
+            $display = is_numeric($value) ? '(' . (int)$value . ')' : (string)$value;
+            echo '<a class="dashboard-card" href="' . e($href) . '"><span><strong>' . e($display) . '</strong> ' . e($label) . '</span></a>';
+        }
+        echo '</div><div class="dashboard-actions-grid"><a class="button dashboard-action-button" href="/admin/solicitudes">Solicitudes</a> <a class="button dashboard-action-button" href="/admin/usuarios">Usuarios</a> <a class="button dashboard-action-button" href="/admin/mensajes">Mensajes</a> <a class="button dashboard-action-button" href="/admin/configuracion">Contacto</a> <a class="button dashboard-action-button" href="/admin/email">Email</a> <a class="button dashboard-action-button" href="/admin/mantenimiento">Mantenimiento</a> <a class="button dashboard-action-button" href="/admin/historial">Historial</a> <a class="button dashboard-action-button" href="/admin/copias">Copias</a></div></div></section></div>';
+    });
+}
+
+function render_admin_pending_requests(): void
+{
+    $users = db()->query('SELECT * FROM usuarios WHERE acceso_concedido=0 ORDER BY creado_en DESC')->fetchAll();
+    render_layout('Solicitudes', 'usuarios', function () use ($users) {
+        echo '<div id="main" class="alt"><section><div class="inner"><header class="major"><h1>Solicitudes pendientes</h1></header>' . notices() . admin_back_to_panel();
+        echo '<table><thead><tr><th>Usuario</th><th>Motivo / notas</th><th>Fecha</th><th>Acciones</th></tr></thead><tbody>';
+        foreach ($users as $u) {
+            echo '<tr><td><strong>' . e($u['nombre'] . ' ' . $u['apellidos']) . '</strong><br><small>' . e($u['email']) . '</small><br>' . user_status_badges($u) . '</td><td>' . e((string)$u['observaciones']) . '</td><td>' . e((string)$u['creado_en']) . '</td><td><a class="button small" href="/admin/usuarios/' . (int)$u['id'] . '/editar">Editar</a> ' . admin_post_button('/admin/usuarios/' . (int)$u['id'] . '/conceder', 'Conceder', '/admin/solicitudes') . ' ' . admin_post_button('/admin/usuarios/' . (int)$u['id'] . '/borrar', 'Borrar', '/admin/solicitudes') . '</td></tr>';
+        }
+        echo '</tbody></table></div></section></div>';
+    });
+}
+
+function render_admin_users(): void
+{
+    $q = trim((string)($_GET['q'] ?? ''));
+    $estado = trim((string)($_GET['estado'] ?? ''));
+    $where = [];
+    $params = [];
+    if ($q !== '') {
+        $where[] = '(nombre LIKE ? OR apellidos LIKE ? OR email LIKE ?)';
+        $params = ["%$q%", "%$q%", "%$q%"];
+    }
+    if ($estado === 'pendientes') {
+        $where[] = 'acceso_concedido=0';
+    } elseif ($estado === 'aprobados') {
+        $where[] = 'acceso_concedido=1';
+    } elseif ($estado === 'admins') {
+        $where[] = "role='ADMIN'";
+    } elseif ($estado === 'sin-confirmar') {
+        $where[] = 'email_verificado=0';
+    }
+    $sql = 'SELECT * FROM usuarios' . ($where ? ' WHERE ' . implode(' AND ', $where) : '') . ' ORDER BY creado_en DESC';
+    $stmt = db()->prepare($sql);
+    $stmt->execute($params);
+    $users = $stmt->fetchAll();
+    render_layout('Usuarios', 'usuarios', function () use ($users, $q, $estado) {
+        echo '<div id="main" class="alt"><section><div class="inner"><header class="major"><h1>Usuarios</h1></header>' . notices();
+        echo '<ul class="actions"><li><a class="button" href="/admin">Volver al panel</a></li></ul>';
+        echo '<form method="get" class="admin-filter-form"><input name="q" value="' . e($q) . '" placeholder="Buscar"><select name="estado"><option value="">Todos</option><option value="pendientes" ' . ($estado === 'pendientes' ? 'selected' : '') . '>Pendientes</option><option value="aprobados" ' . ($estado === 'aprobados' ? 'selected' : '') . '>Aprobados</option><option value="sin-confirmar" ' . ($estado === 'sin-confirmar' ? 'selected' : '') . '>Sin confirmar email</option><option value="admins" ' . ($estado === 'admins' ? 'selected' : '') . '>Admins</option></select><ul class="actions"><li><input class="primary" type="submit" value="Filtrar"></li><li><a class="button" href="/admin/usuarios">Limpiar</a></li><li><a class="button" href="/admin/usuarios/exportar?q=' . urlencode($q) . '">Exportar CSV</a></li></ul></form><table><thead><tr><th>Usuario</th><th>Rol</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>';
+        foreach ($users as $u) {
+            echo '<tr><td><strong>' . e($u['nombre'] . ' ' . $u['apellidos']) . '</strong><br><small>' . e($u['email']) . '</small></td><td>' . user_role_badge($u) . '</td><td>' . user_status_badges($u) . '</td><td><a class="button small" href="/admin/usuarios/' . (int)$u['id'] . '/editar">Editar</a> ' . admin_post_button('/admin/usuarios/' . (int)$u['id'] . '/' . ((bool)$u['acceso_concedido'] ? 'revocar' : 'conceder'), (bool)$u['acceso_concedido'] ? 'Revocar' : 'Conceder') . ' ' . admin_post_button('/admin/usuarios/' . (int)$u['id'] . '/borrar', 'Borrar') . '</td></tr>';
+        }
+        echo '</tbody></table></div></section></div>';
+    });
+}
+
+function render_admin_user_edit(int $id): void
+{
+    $u = find_user($id);
+    if (!$u) redirect_to('/admin/usuarios');
+    render_layout('Editar usuario', 'usuarios', function () use ($u) {
+        echo '<div id="main" class="alt"><section><div class="inner"><header class="major"><h1>Editar usuario</h1></header>' . notices();
+        echo '<form method="post" action="/admin/usuarios/' . (int)$u['id'] . '/editar"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><div class="fields"><div class="field half"><label>Nombre</label><input name="nombre" value="' . e($u['nombre']) . '"></div><div class="field half"><label>Apellidos</label><input name="apellidos" value="' . e($u['apellidos']) . '"></div><div class="field"><label>Email</label><input name="email" value="' . e($u['email']) . '"></div><div class="field half"><label>Telefono</label><input name="telefono" value="' . e($u['telefono']) . '"></div><div class="field half"><label>Rol</label><select name="role"><option ' . ($u['role'] === 'USER' ? 'selected' : '') . '>USER</option><option ' . ($u['role'] === 'ADMIN' ? 'selected' : '') . '>ADMIN</option></select></div><div class="field half"><input type="checkbox" id="acc" name="acceso_concedido" ' . ((bool)$u['acceso_concedido'] ? 'checked' : '') . '><label for="acc">Acceso concedido</label></div><div class="field half"><input type="checkbox" id="emailok" name="email_verificado" ' . (!isset($u['email_verificado']) || (bool)$u['email_verificado'] ? 'checked' : '') . '><label for="emailok">Email confirmado</label></div><div class="field"><label>Observaciones</label><textarea name="observaciones">' . e($u['observaciones']) . '</textarea></div><div class="field"><label>Nueva contrasena</label><input type="password" name="password_nueva"></div></div><ul class="actions"><li><input class="primary" type="submit" value="Guardar"></li><li><a class="button" href="/admin/usuarios">Volver a usuarios</a></li><li><a class="button" href="/admin">Volver al panel</a></li></ul></form></div></section></div>';
+    });
+}
+
+function render_admin_messages(): void
+{
+    $estadoFiltro = trim((string)($_GET['estado'] ?? ''));
+    $busqueda = trim((string)($_GET['q'] ?? ''));
+    $archivados = (string)($_GET['archivados'] ?? '') === '1';
+    $where = [$archivados ? 'archivado=1' : 'archivado=0'];
+    $params = [];
+
+    if ($estadoFiltro === 'nuevo') {
+        $where[] = 'leido=0';
+    } elseif ($estadoFiltro === 'leido') {
+        $where[] = 'leido=1 AND respondido=0';
+    } elseif ($estadoFiltro === 'respondido') {
+        $where[] = 'respondido=1';
+    } elseif (in_array($estadoFiltro, ['importante', 'urgente'], true)) {
+        $where[] = 'prioridad=?';
+        $params[] = $estadoFiltro;
+    }
+
+    if ($busqueda !== '') {
+        $where[] = '(nombre LIKE ? OR email LIKE ? OR mensaje LIKE ?)';
+        $params[] = '%' . $busqueda . '%';
+        $params[] = '%' . $busqueda . '%';
+        $params[] = '%' . $busqueda . '%';
+    }
+
+    $sql = 'SELECT id, nombre, email, mensaje, leido, respondido, creado_en, archivado, prioridad FROM mensajes WHERE ' . implode(' AND ', $where) . " ORDER BY FIELD(prioridad, 'urgente', 'importante', 'normal'), creado_en DESC";
+    $stmt = db()->prepare($sql);
+    $stmt->execute($params);
+    $messages = $stmt->fetchAll();
+    ?><!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mensajes - <?= APP_NAME ?></title>
+    <link rel="stylesheet" href="/assets/css/main.css">
+    <link rel="stylesheet" href="/assets/css/custom.css">
+</head>
+<body>
+<div id="wrapper">
+    <header id="header">
+        <a href="/admin" class="logo"><strong><?= APP_NAME ?></strong></a>
+        <nav><a href="/admin">Panel</a></nav>
+    </header>
+    <div id="main" class="alt">
+        <section>
+            <div class="inner">
+                <header class="major"><h1><?= $archivados ? 'Mensajes archivados' : 'Mensajes' ?></h1></header>
+                <form method="get" action="/admin/mensajes">
+                    <input type="text" name="q" value="<?= e($busqueda) ?>" placeholder="Buscar">
+                    <select name="estado">
+                        <option value="" <?= $estadoFiltro === '' ? 'selected' : '' ?>>Todos</option>
+                        <option value="nuevo" <?= $estadoFiltro === 'nuevo' ? 'selected' : '' ?>>No leidos</option>
+                        <option value="leido" <?= $estadoFiltro === 'leido' ? 'selected' : '' ?>>Leidos</option>
+                        <option value="respondido" <?= $estadoFiltro === 'respondido' ? 'selected' : '' ?>>Respondidos</option>
+                        <option value="importante" <?= $estadoFiltro === 'importante' ? 'selected' : '' ?>>Importantes</option>
+                        <option value="urgente" <?= $estadoFiltro === 'urgente' ? 'selected' : '' ?>>Urgentes</option>
+                    </select>
+                    <?php if ($archivados): ?>
+                        <input type="hidden" name="archivados" value="1">
+                    <?php endif; ?>
+                    <ul class="actions">
+                        <li><input type="submit" class="primary" value="Filtrar"></li>
+                        <li><a class="button" href="<?= $archivados ? '/admin/mensajes' : '/admin/mensajes?archivados=1' ?>"><?= $archivados ? 'Ver activos' : 'Archivados' ?></a></li>
+                    </ul>
+                </form>
+                <ul class="actions">
+                    <li><a class="button" href="/admin">Volver al panel</a></li>
+                    <li><a class="button" href="/admin/mensajes/exportar">Exportar CSV</a></li>
+                </ul>
+                <table>
+                    <thead>
+                    <tr><th>Contacto</th><th>Mensaje</th><th>Estado</th><th>Prioridad</th><th>Acciones</th></tr>
+                    </thead>
+                    <tbody>
+                    <?php foreach ($messages as $m): ?>
+                        <?php
+                        $estado = 'No leido';
+                        if (!empty($m['respondido'])) {
+                            $estado = 'Respondido';
+                        } elseif (!empty($m['leido'])) {
+                            $estado = 'Leido';
+                        }
+                        ?>
+                        <tr>
+                            <td>
+                                <strong><?= e($m['nombre']) ?></strong><br>
+                                <small><?= e($m['email']) ?></small><br>
+                                <small><?= e($m['creado_en']) ?></small>
+                            </td>
+                            <td><?= e($m['mensaje']) ?></td>
+                            <td><?= e($estado) ?></td>
+                            <td><?= message_priority_badge($m) ?></td>
+                            <td>
+                                <?= reply_mail_link($m, 'personal') ?>
+                                <?= reply_mail_link($m, 'pendiente') ?>
+                                <?= reply_mail_link($m, 'info') ?>
+                                <?php $returnTo = '/admin/mensajes' . ($archivados ? '?archivados=1' : ''); ?>
+                                <?= admin_post_button('/admin/mensajes/' . (int)$m['id'] . '/prioridad-normal', 'Normal', $returnTo) ?>
+                                <?= admin_post_button('/admin/mensajes/' . (int)$m['id'] . '/prioridad-importante', 'Importante', $returnTo) ?>
+                                <?= admin_post_button('/admin/mensajes/' . (int)$m['id'] . '/prioridad-urgente', 'Urgente', $returnTo) ?>
+                                <?php if (empty($m['leido'])): ?>
+                                    <?= admin_post_button('/admin/mensajes/' . (int)$m['id'] . '/leido', 'Marcar leido', $returnTo) ?>
+                                <?php else: ?>
+                                    <?= admin_post_button('/admin/mensajes/' . (int)$m['id'] . '/no-leido', 'Marcar no leido', $returnTo) ?>
+                                <?php endif; ?>
+                                <?php if (!empty($m['respondido'])): ?>
+                                    <?= admin_post_button('/admin/mensajes/' . (int)$m['id'] . '/no-respondido', 'Quitar respondido', $returnTo) ?>
+                                <?php else: ?>
+                                    <?= admin_post_button('/admin/mensajes/' . (int)$m['id'] . '/respondido', 'Respondido', $returnTo) ?>
+                                <?php endif; ?>
+                                <?php if ($archivados): ?>
+                                    <?= admin_post_button('/admin/mensajes/' . (int)$m['id'] . '/restaurar', 'Restaurar', $returnTo) ?>
+                                    <?= admin_post_button('/admin/mensajes/' . (int)$m['id'] . '/borrar', 'Borrar', $returnTo) ?>
+                                <?php else: ?>
+                                    <?= admin_post_button('/admin/mensajes/' . (int)$m['id'] . '/archivar', 'Archivar', $returnTo) ?>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+</div>
+</body>
+</html><?php
+}
+
+function render_admin_config(): void
+{
+    $c = site_config();
+    render_layout('Contacto', 'configuracion', fn() => print_section('Contacto', notices() . admin_back_to_panel() . '<form method="post" action="/admin/configuracion"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><div class="fields"><div class="field"><label>Email de contacto</label><input name="email_contacto" value="' . e($c['email_contacto']) . '"></div><div class="field"><label>Direccion</label><input name="direccion_contacto" value="' . e($c['direccion_contacto']) . '"></div><div class="field"><label>WhatsApp</label><input name="whatsapp_contacto" value="' . e($c['whatsapp_contacto']) . '"></div></div><input class="primary" type="submit" value="Guardar"></form>'));
+}
+
+function render_admin_email(): void
+{
+    $hasBrevo = env_value('BREVO_API_KEY', DEFAULT_BREVO_API_KEY) !== '';
+    $from = app_email_from();
+    $html = admin_back_to_panel();
+    $html .= '<p class="notice ' . ($hasBrevo ? 'success' : 'maintenance-alert') . '">' . ($hasBrevo ? 'Brevo esta configurado. La web intentara enviar los correos por Brevo.' : 'Brevo no esta configurado todavia. La web usara el metodo antiguo y puede fallar en InfinityFree.') . '</p>';
+    $html .= '<div class="status-panel"><article><strong>Remitente</strong>' . e($from) . '</article><article><strong>Metodo</strong>' . ($hasBrevo ? 'Brevo API' : 'PHP mail') . '</article></div>';
+    $html .= '<form method="post" action="/admin/email/probar"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><div class="fields"><div class="field"><label>Email para prueba</label><input type="email" name="email_prueba" value="' . e(admin_notification_email()) . '" required></div></div><ul class="actions"><li><input class="primary" type="submit" value="Enviar correo de prueba"></li></ul></form>';
+    $html .= '<p>Para activar Brevo, rellena en <code>app/bootstrap.php</code> los valores <code>DEFAULT_BREVO_API_KEY</code> y <code>DEFAULT_MAIL_FROM_EMAIL</code>.</p>';
+    render_layout('Email', 'email', fn() => print_section('Email', $html));
+}
+
+function render_admin_maintenance(): void
+{
+    $c = site_config();
+    $html = admin_back_to_panel();
+    $html .= '<p>Estado actual: <strong>' . ((bool)$c['mantenimiento_activo'] ? 'Activo' : 'Inactivo') . '</strong></p>';
+    $html .= admin_post_button('/admin/mantenimiento/cambiar', (bool)$c['mantenimiento_activo'] ? 'Desactivar' : 'Activar');
+    $html .= '<form method="post" action="/admin/mantenimiento/guardar"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><label>Mensaje</label><textarea name="mensaje_mantenimiento">' . e($c['mensaje_mantenimiento']) . '</textarea><br><input class="primary" type="submit" value="Guardar mensaje"></form>';
+    $html .= '<div class="maintenance-preview"><h2>Vista previa</h2><p class="notice">' . e($c['mensaje_mantenimiento']) . '</p><ul class="actions"><li><a class="button primary" href="#">Volver atras</a></li><li><a class="button" href="/index">Ir al inicio</a></li></ul></div>';
+    render_layout('Mantenimiento', 'mantenimiento-admin', fn() => print_section('Mantenimiento', notices() . $html));
+}
+
+function render_admin_history(): void
+{
+    $q = trim((string)($_GET['q'] ?? ''));
+    $where = '';
+    $params = [];
+    if ($q !== '') {
+        $where = ' WHERE admin_email LIKE ? OR accion LIKE ? OR detalle LIKE ?';
+        $params = ["%$q%", "%$q%", "%$q%"];
+    }
+    $stmt = db()->prepare('SELECT * FROM historial_admin' . $where . ' ORDER BY creado_en DESC LIMIT 100');
+    $stmt->execute($params);
+    $rows = $stmt->fetchAll();
+    render_layout('Historial', 'historial', function () use ($rows, $q) {
+        echo '<div id="main" class="alt"><section><div class="inner"><header class="major"><h1>Historial</h1></header>' . admin_back_to_panel();
+        echo '<form method="get" class="admin-filter-form"><input name="q" value="' . e($q) . '" placeholder="Filtrar por accion, admin o detalle"><ul class="actions"><li><input class="primary" type="submit" value="Filtrar"></li><li><a class="button" href="/admin/historial">Limpiar</a></li></ul></form><table><tbody>';
+        foreach ($rows as $r) echo '<tr><td>' . e($r['creado_en']) . '</td><td>' . e($r['admin_email']) . '</td><td>' . e($r['accion']) . '</td><td>' . e($r['detalle']) . '</td></tr>';
+        echo '</tbody></table></div></section></div>';
+    });
+}
+
+function render_admin_copies(): void
+{
+    $last = site_config()['ultima_copia_descargada'] ?? null;
+    $html = admin_back_to_panel();
+    $html .= '<p>Descarga una copia SQL de usuarios, mensajes, configuracion e historial.</p>';
+    $oldBackup = !$last || strtotime((string)$last) < strtotime('-7 days');
+    $html .= '<p class="notice ' . ($oldBackup ? 'maintenance-alert' : 'success') . '">Ultima copia descargada: <strong>' . e($last ?: 'todavia ninguna') . '</strong>' . ($oldBackup ? '. Conviene descargar una copia nueva.' : '') . '</p>';
+    $html .= '<p><a class="button primary" href="/admin/copias/descargar">Descargar copia SQL</a></p>';
+    $html .= '<p>Guarda este archivo fuera del hosting. Si algo falla, sera tu forma rapida de recuperar datos.</p>';
+    render_layout('Copias', 'copias', fn() => print_section('Copias de seguridad', $html));
+}
+
+function admin_back_to_panel(): string
+{
+    return '<ul class="actions"><li><a class="button" href="/admin">Volver al panel</a></li></ul>';
+}
+
+function export_users(): never
+{
+    header('Content-Type: text/csv; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="usuarios.csv"');
+    $out = fopen('php://output', 'w');
+    fputcsv($out, ['fecha','nombre','apellidos','email','telefono','rol','acceso','email_confirmado','observaciones']);
+    foreach (db()->query('SELECT * FROM usuarios ORDER BY creado_en DESC') as $u) fputcsv($out, [$u['creado_en'],$u['nombre'],$u['apellidos'],$u['email'],$u['telefono'],$u['role'],(bool)$u['acceso_concedido']?'concedido':'pendiente',(!isset($u['email_verificado']) || (bool)$u['email_verificado'])?'true':'false',$u['observaciones']]);
+    exit;
+}
+
+function export_messages(): never
+{
+    header('Content-Type: text/csv; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="mensajes.csv"');
+    $out = fopen('php://output', 'w');
+    fputcsv($out, ['fecha','nombre','email','estado','prioridad','archivado','mensaje']);
+    foreach (db()->query('SELECT * FROM mensajes ORDER BY creado_en DESC') as $m) fputcsv($out, [$m['creado_en'],$m['nombre'],$m['email'],$m['respondido']?'respondido':($m['leido']?'leido':'nuevo'),$m['prioridad'] ?? 'normal',$m['archivado'] ? 'true' : 'false',$m['mensaje']]);
+    exit;
+}
+
+function export_backup(): never
+{
+    header('Content-Type: application/sql; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="backup_webprueba_' . date('Ymd_Hi') . '.sql"');
+    foreach (['usuarios','mensajes','configuracion_web','historial_admin'] as $table) {
+        echo "DELETE FROM `{$table}`;\n";
+        foreach (db()->query("SELECT * FROM `{$table}`") as $row) {
+            $cols = array_keys($row);
+            $vals = array_map(fn($v) => $v === null ? 'NULL' : db()->quote((string)$v), array_values($row));
+            echo 'INSERT INTO `' . $table . '` (`' . implode('`,`', $cols) . '`) VALUES (' . implode(',', $vals) . ");\n";
+        }
+        echo "\n";
+    }
+    db()->prepare('UPDATE configuracion_web SET ultima_copia_descargada=? ORDER BY id LIMIT 1')->execute([madrid_now()]);
+    admin_log('Descargar copia', 'backup SQL');
+    exit;
+}
+
+function find_user(int $id): ?array
+{
+    $stmt = db()->prepare('SELECT * FROM usuarios WHERE id=?');
+    $stmt->execute([$id]);
+    return $stmt->fetch() ?: null;
+}
+
+function count_admins(bool $onlyActive): int
+{
+    return (int)db()->query("SELECT COUNT(*) FROM usuarios WHERE role='ADMIN'" . ($onlyActive ? ' AND acceso_concedido=1' : ''))->fetchColumn();
+}
+
+function admin_post_button(string $action, string $label, string $returnTo = '/admin/mensajes'): string
+{
+    $confirm = str_contains(strtolower($label), 'borrar') ? ' onsubmit="return confirm(\'Esto se borrara de la base de datos. Continuar?\')"' : '';
+    return '<form method="post" action="' . e($action) . '" style="display:inline"' . $confirm . '><input type="hidden" name="_csrf" value="' . csrf_token() . '"><input type="hidden" name="_return" value="' . e($returnTo) . '"><input class="small" type="submit" value="' . e($label) . '"></form>';
+}
+
+function reply_mail_link(array $message, string $template = 'personal'): string
+{
+    $subject = 'Respuesta a tu mensaje en ' . APP_NAME;
+    $intro = match ($template) {
+        'pendiente' => "Hola " . ($message['nombre'] ?? '') . ",\n\nTu solicitud esta pendiente de revision. Te avisaremos cuando el acceso este aprobado.",
+        'info' => "Hola " . ($message['nombre'] ?? '') . ",\n\nNecesitamos un poco mas de informacion para revisar tu caso. Puedes responder a este correo con los detalles.",
+        default => "Hola " . ($message['nombre'] ?? '') . ",\n\n",
+    };
+    $label = match ($template) {
+        'pendiente' => 'Resp. pendiente',
+        'info' => 'Pedir info',
+        default => 'Responder',
+    };
+    $body = $intro . "\n\n--- Mensaje original ---\n" . ($message['mensaje'] ?? '');
+    $href = 'https://mail.google.com/mail/?view=cm&fs=1'
+        . '&to=' . rawurlencode((string)($message['email'] ?? ''))
+        . '&su=' . rawurlencode($subject)
+        . '&body=' . rawurlencode($body);
+    return '<a class="button small ' . ($template === 'personal' ? 'primary' : '') . '" href="' . e($href) . '" target="_blank" rel="noopener">' . e($label) . '</a>';
+}
+
+function message_status_badge(array $message): string
+{
+    if ((bool)$message['respondido']) {
+        return '<span class="status approved">Respondido</span>';
+    }
+    if ((bool)$message['leido']) {
+        return '<span class="status approved">Leido</span>';
+    }
+    return '<span class="status pending">No leido</span>';
+}
+
+function message_priority_badge(array $message): string
+{
+    $priority = (string)($message['prioridad'] ?? 'normal');
+    return match ($priority) {
+        'urgente' => '<span class="status pending">Urgente</span>',
+        'importante' => '<span class="status warning">Importante</span>',
+        default => '<span class="status">Normal</span>',
+    };
+}
+
+function user_message_history(array $user): string
+{
+    $stmt = db()->prepare('SELECT mensaje, leido, respondido, prioridad, creado_en FROM mensajes WHERE LOWER(email)=LOWER(?) ORDER BY creado_en DESC LIMIT 5');
+    $stmt->execute([$user['email']]);
+    $messages = $stmt->fetchAll();
+    $html = '<div class="user-history"><h2>Mis mensajes</h2>';
+    if (!$messages) {
+        return $html . '<p>Todavia no has enviado mensajes.</p></div>';
+    }
+    $html .= '<table><thead><tr><th>Fecha</th><th>Estado</th><th>Mensaje</th></tr></thead><tbody>';
+    foreach ($messages as $m) {
+        $state = !empty($m['respondido']) ? 'Respondido' : (!empty($m['leido']) ? 'Leido' : 'Recibido');
+        $html .= '<tr><td>' . e((string)$m['creado_en']) . '</td><td>' . e($state) . '</td><td>' . e(short_text((string)$m['mensaje'], 140)) . '</td></tr>';
+    }
+    return $html . '</tbody></table></div>';
+}
+
+function create_internal_admin_message(string $title, string $email, string $message): void
+{
+    try {
+        $stmt = db()->prepare('INSERT INTO mensajes (nombre, email, mensaje, creado_en) VALUES (?, ?, ?, ?)');
+        $stmt->execute([$title, valid_email($email) ? $email : admin_notification_email(), $message, madrid_now()]);
+    } catch (Throwable $e) {
+        // Si falla el aviso interno, no bloqueamos al usuario.
+    }
+}
+
+function user_status_badges(array $user): string
+{
+    $badges = [];
+    $badges[] = (bool)$user['acceso_concedido'] ? '<span class="status approved">Aprobado</span>' : '<span class="status pending">Pendiente</span>';
+    $badges[] = (!isset($user['email_verificado']) || (bool)$user['email_verificado']) ? '<span class="status approved">Email ok</span>' : '<span class="status warning">Email sin confirmar</span>';
+    return implode(' ', $badges);
+}
+
+function user_role_badge(array $user): string
+{
+    return $user['role'] === 'ADMIN' ? '<span class="status admin">Admin</span>' : '<span class="status">Usuario</span>';
+}
+
+function null_or_text(string $value): ?string
+{
+    return $value === '' ? null : $value;
+}
+
+function short_text(string $text, int $limit): string
+{
+    return strlen($text) > $limit ? substr($text, 0, $limit - 3) . '...' : $text;
+}
+
+function strong_password(string $password): bool
+{
+    return strlen($password) >= 8 && preg_match('/[A-Za-z]/', $password) && preg_match('/[0-9]/', $password);
+}
+
+function too_many_login_attempts(): bool
+{
+    $attempts = $_SESSION['login_attempts'] ?? ['count' => 0, 'first' => time()];
+    if (time() - (int)$attempts['first'] > 600) {
+        $_SESSION['login_attempts'] = ['count' => 0, 'first' => time()];
+        return false;
+    }
+    return (int)$attempts['count'] >= 6;
+}
+
+function register_failed_login(): void
+{
+    $attempts = $_SESSION['login_attempts'] ?? ['count' => 0, 'first' => time()];
+    if (time() - (int)$attempts['first'] > 600) {
+        $attempts = ['count' => 0, 'first' => time()];
+    }
+    $attempts['count'] = (int)$attempts['count'] + 1;
+    $_SESSION['login_attempts'] = $attempts;
+}
+
+function reset_login_attempts(): void
+{
+    unset($_SESSION['login_attempts']);
+}
+
+function notices(): string
+{
+    $success = flash('success');
+    $error = flash('error');
+    return ($success ? '<p class="notice success">' . e($success) . '</p>' : '') . ($error ? '<p class="notice error">' . e($error) . '</p>' : '');
+}

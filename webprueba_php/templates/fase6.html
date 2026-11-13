@@ -1,0 +1,41 @@
+<!DOCTYPE HTML>
+<html lang="es" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <title>Fase 6 - Plan de recuperacion</title>
+    <meta charset="utf-8" />
+    <meta name="description" content="Fase 6: Post-operatorio (Semanas 24 a 32)." />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <link rel="stylesheet" href="/assets/css/main.css" />
+    <link rel="stylesheet" href="/assets/css/custom.css" />
+    <noscript><link rel="stylesheet" href="/assets/css/noscript.css" /></noscript>
+</head>
+<body class="is-preload">
+<div id="wrapper">
+    <header th:replace="~{fragments :: header('alt style2')}"></header>
+    <nav th:replace="~{fragments :: menu('fase6')}"></nav>
+    <section id="banner" class="style2">
+        <div class="inner">
+            <span class="image"><img src="/images/pic07.jpg" alt="" /></span>
+            <header class="major"><h1>Fase 6</h1></header>
+            <div class="content"><p>Post-operatorio - Semanas 24 a 32</p></div>
+        </div>
+    </section>
+    <div id="main">
+        <section>
+            <div class="inner">
+                <header class="major"><h2>Fase 6 &middot; Post-operatorio</h2></header>
+                <p class="phase-weeks">Semanas 24 a 32</p>
+                <p>Preparacion para la vuelta al entrenamiento.</p>
+
+                <p class="notice">Todavia no hay videos en esta fase.</p>
+
+                <ul class="actions phase2-footer-actions"><li><a href="/fase5" class="button">Fase anterior</a></li><li><a href="/fases" class="button">Volver a fases</a></li><li><a href="/fase7" class="button primary">Siguiente fase</a></li></ul>
+            </div>
+        </section>
+    </div>
+    <section th:replace="~{fragments :: contact}"></section>
+    <footer th:replace="~{fragments :: footer}"></footer>
+</div>
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+</body>
+</html>
