@@ -30,7 +30,12 @@ match_route($path);
 
 function match_route(string $path): void
 {
-    $public = ['/' => 'index', '/index' => 'index', '/presentacion' => 'presentacion', '/faq' => 'faq', '/privacidad' => 'privacidad', '/cookies' => 'cookies', '/login' => 'login', '/registro' => 'registro', '/recuperar' => 'recuperar', '/restablecer' => 'restablecer', '/confirmar-email' => 'confirmar-email', '/pendiente' => 'pendiente', '/sin-acceso' => 'sin-acceso', '/mantenimiento' => 'mantenimiento'];
+    if ($path === '/faq') {
+        // Las preguntas frecuentes ahora estan dentro de Presentacion
+        header('Location: /presentacion#preguntas', true, 301);
+        exit;
+    }
+    $public = ['/' => 'index', '/index' => 'index', '/presentacion' => 'presentacion', '/contacto' => 'contacto', '/privacidad' => 'privacidad', '/cookies' => 'cookies', '/login' => 'login', '/registro' => 'registro', '/recuperar' => 'recuperar', '/restablecer' => 'restablecer', '/confirmar-email' => 'confirmar-email', '/pendiente' => 'pendiente', '/sin-acceso' => 'sin-acceso', '/mantenimiento' => 'mantenimiento'];
     $private = ['/fases' => 'fases', '/fase0' => 'fase0', '/fase1' => 'fase1', '/fase2' => 'fase2', '/fase3' => 'fase3', '/fase4' => 'fase4', '/fase5' => 'fase5', '/fase6' => 'fase6', '/fase7' => 'fase7', '/fase8' => 'fase8', '/fase9' => 'fase9', '/recursos' => 'recursos', '/consejos' => 'consejos', '/buscar' => 'buscar'];
     $loggedOnly = ['/perfil' => 'perfil'];
 
@@ -55,7 +60,7 @@ function match_route(string $path): void
     }
 
     http_response_code(404);
-    render_layout('Pagina no encontrada', '', fn() => status_page('Pagina no encontrada', 'La pagina solicitada no existe o se ha movido.', [['/index', 'Volver al inicio'], ['javascript:history.back()', 'Volver atras']]));
+    render_layout('Página no encontrada', '', fn() => status_page('Página no encontrada', 'La página solicitada no existe o se ha movido.', [['/index', 'Volver al inicio'], ['javascript:history.back()', 'Volver atrás']]));
 }
 
 function handle_post(string $path): void
@@ -129,11 +134,11 @@ function register_user(): void
         redirect_to('/registro');
     }
     if (!valid_email($email)) {
-        flash('error', 'Escribe un email valido.');
+        flash('error', 'Escribe un email válido.');
         redirect_to('/registro');
     }
     if (!strong_password($password)) {
-        flash('error', 'La contrasena debe tener al menos 8 caracteres e incluir letras y numeros.');
+        flash('error', 'La contraseña debe tener al menos 8 caracteres e incluir letras y números.');
         redirect_to('/registro');
     }
     $exists = db()->prepare('SELECT id FROM usuarios WHERE LOWER(email) = LOWER(?)');
@@ -147,8 +152,8 @@ function register_user(): void
     $stmt->execute([$nombre, $apellidos, $email, null_or_text(post_value('telefono')), null_or_text(post_value('observaciones')), password_hash($password, PASSWORD_DEFAULT), 'USER', madrid_now(), $emailToken]);
     $_SESSION['user_id'] = (int)db()->lastInsertId();
     $confirmLink = base_url() . '/confirmar-email?token=' . rawurlencode($emailToken);
-    send_app_email($email, 'Solicitud recibida - ' . APP_NAME, "Hola {$nombre},\n\nTu cuenta se ha creado correctamente y esta pendiente de revision por administracion.\n\nSi recibes este correo, tambien puedes confirmar tu email aqui:\n{$confirmLink}");
-    send_app_email(admin_notification_email(), 'Nuevo registro pendiente', "Nuevo usuario pendiente:\n\n{$nombre} {$apellidos}\n{$email}\n\nRevisalo desde el panel de administracion.");
+    send_app_email($email, 'Solicitud recibida - ' . APP_NAME, "Hola {$nombre},\n\nTu cuenta se ha creado correctamente y está pendiente de revisión por administración.\n\nSi recibes este correo, también puedes confirmar tu email aquí:\n{$confirmLink}");
+    send_app_email(admin_notification_email(), 'Nuevo registro pendiente', "Nuevo usuario pendiente:\n\n{$nombre} {$apellidos}\n{$email}\n\nRevísalo desde el panel de administración.");
     redirect_to('/pendiente');
 }
 
@@ -156,18 +161,18 @@ function confirm_email(): void
 {
     $token = trim((string)($_GET['token'] ?? ''));
     if ($token === '') {
-        flash('error', 'El enlace de confirmacion no es valido.');
+        flash('error', 'El enlace de confirmación no es válido.');
         redirect_to('/login');
     }
     $stmt = db()->prepare('SELECT id FROM usuarios WHERE email_token=?');
     $stmt->execute([$token]);
     $user = $stmt->fetch();
     if (!$user) {
-        flash('error', 'Este enlace ya se uso o no es valido.');
+        flash('error', 'Este enlace ya se usó o no es válido.');
         redirect_to('/login');
     }
     db()->prepare('UPDATE usuarios SET email_verificado=1, email_token=NULL, actualizado_en=? WHERE id=?')->execute([madrid_now(), $user['id']]);
-    flash('success', 'Email confirmado correctamente. Tu cuenta sigue pendiente de revision si aun no ha sido aprobada.');
+    flash('success', 'Email confirmado correctamente. Tu cuenta sigue pendiente de revisión si aún no ha sido aprobada.');
     redirect_to('/login');
 }
 
@@ -182,7 +187,7 @@ function resend_confirmation_email(): void
     db()->prepare('UPDATE usuarios SET email_token=? WHERE id=?')->execute([$token, $user['id']]);
     $link = base_url() . '/confirmar-email?token=' . rawurlencode($token);
     send_app_email($user['email'], 'Confirma tu email - ' . APP_NAME, "Hola " . $user['nombre'] . ",\n\nConfirma tu email desde este enlace:\n{$link}");
-    flash('success', 'Te hemos enviado otro enlace de confirmacion.');
+    flash('success', 'Te hemos enviado otro enlace de confirmación.');
     redirect_to('/perfil');
 }
 
@@ -199,16 +204,16 @@ function request_password_reset(): void
             $expires = date('Y-m-d H:i:s', time() + 3600);
             db()->prepare('UPDATE usuarios SET reset_token=?, reset_expira_en=? WHERE id=?')->execute([$token, $expires, $user['id']]);
             $link = base_url() . '/restablecer?token=' . rawurlencode($token);
-            $sent = send_app_email($email, 'Restablecer contrasena - ' . APP_NAME, "Hola " . $user['nombre'] . ",\n\nPuedes restablecer tu contrasena desde este enlace:\n{$link}\n\nEl enlace caduca en 1 hora.");
+            $sent = send_app_email($email, 'Restablecer contraseña - ' . APP_NAME, "Hola " . $user['nombre'] . ",\n\nPuedes restablecer tu contraseña desde este enlace:\n{$link}\n\nEl enlace caduca en 1 hora.");
             if (!$sent) {
-                create_internal_admin_message('Solicitud de nueva contrasena', $email, 'El usuario ha pedido recuperar la contrasena, pero InfinityFree no ha enviado el email. Cambia la contrasena manualmente desde Admin > Usuarios y avisa al usuario por el canal de contacto.');
+                create_internal_admin_message('Solicitud de nueva contraseña', $email, 'El usuario ha pedido recuperar la contraseña, pero InfinityFree no ha enviado el email. Cambia la contraseña manualmente desde Admin > Usuarios y avisa al usuario por el canal de contacto.');
             }
         }
     }
     if ($sent) {
-        flash('success', 'Si el email existe, te hemos enviado instrucciones para restablecer la contrasena.');
+        flash('success', 'Si el email existe, te hemos enviado instrucciones para restablecer la contraseña.');
     } else {
-        flash('error', 'El hosting no ha enviado el email. Si tu cuenta existe, se ha avisado a administracion para cambiar la contrasena manualmente.');
+        flash('error', 'El hosting no ha enviado el email. Si tu cuenta existe, se ha avisado a administración para cambiar la contraseña manualmente.');
     }
     redirect_to('/recuperar');
 }
@@ -218,18 +223,18 @@ function reset_password(): void
     $token = trim((string)($_POST['token'] ?? ''));
     $password = (string)($_POST['password'] ?? '');
     if (strlen($password) < 8) {
-        flash('error', 'La nueva contrasena debe tener al menos 8 caracteres.');
+        flash('error', 'La nueva contraseña debe tener al menos 8 caracteres.');
         redirect_to('/restablecer?token=' . rawurlencode($token));
     }
     $stmt = db()->prepare('SELECT id FROM usuarios WHERE reset_token=? AND reset_expira_en >= ?');
     $stmt->execute([$token, madrid_now()]);
     $user = $stmt->fetch();
     if (!$user) {
-        flash('error', 'El enlace no es valido o ha caducado.');
+        flash('error', 'El enlace no es válido o ha caducado.');
         redirect_to('/recuperar');
     }
     db()->prepare('UPDATE usuarios SET password=?, reset_token=NULL, reset_expira_en=NULL, actualizado_en=? WHERE id=?')->execute([password_hash($password, PASSWORD_DEFAULT), madrid_now(), $user['id']]);
-    flash('success', 'Contrasena actualizada. Ya puedes iniciar sesion.');
+    flash('success', 'Contraseña actualizada. Ya puedes iniciar sesión.');
     redirect_to('/login');
 }
 
@@ -238,7 +243,7 @@ function save_message(): void
     $user = current_user();
     $approvedUser = $user && (bool)$user['acceso_concedido'];
     if (!$user) {
-        flash('mensajeError', 'Inicia sesion o registrate para enviar un mensaje.');
+        flash('mensajeError', 'Inicia sesión o regístrate para enviar un mensaje.');
         redirect_to('/login');
     }
     $origin = $_SERVER['HTTP_REFERER'] ?? '/index';
@@ -279,7 +284,7 @@ function save_profile(): void
     $passwordNueva = (string)($_POST['password_nueva'] ?? '');
     if ($passwordNueva !== '') {
         if (!strong_password($passwordNueva) || !password_verify((string)($_POST['password_actual'] ?? ''), $user['password'])) {
-            flash('error', 'Revisa la contrasena actual y usa una nueva de al menos 8 caracteres con letras y numeros.');
+            flash('error', 'Revisa la contraseña actual y usa una nueva de al menos 8 caracteres con letras y números.');
             redirect_to('/perfil');
         }
         $stmt = db()->prepare('UPDATE usuarios SET nombre=?, apellidos=?, telefono=?, password=?, actualizado_en=? WHERE id=?');
@@ -310,7 +315,7 @@ function handle_admin_post(string $path): void
     if ($path === '/admin/configuracion') {
         $stmt = db()->prepare('UPDATE configuracion_web SET email_contacto=?, direccion_contacto=?, whatsapp_contacto=? ORDER BY id LIMIT 1');
         $stmt->execute([post_value('email_contacto'), post_value('direccion_contacto'), post_value('whatsapp_contacto')]);
-        admin_log('Actualizar configuracion', 'Contacto y ajustes generales');
+        admin_log('Actualizar configuración', 'Contacto y ajustes generales');
         flash('success', 'Configuracion actualizada correctamente.');
         redirect_to('/admin/configuracion');
     }
@@ -324,7 +329,7 @@ function handle_admin_post(string $path): void
     }
     if ($path === '/admin/mantenimiento/cambiar') {
         db()->exec('UPDATE configuracion_web SET mantenimiento_activo = IF(mantenimiento_activo = 1, 0, 1) ORDER BY id LIMIT 1');
-        admin_log('Cambiar mantenimiento', 'Cambio rapido desde panel');
+        admin_log('Cambiar mantenimiento', 'Cambio rápido desde panel');
         flash('success', 'Estado de mantenimiento actualizado.');
         redirect_to('/admin/mantenimiento');
     }
@@ -339,7 +344,7 @@ function admin_user_action(int $id, string $action): void
     }
     if ($action === 'conceder') {
         db()->prepare('UPDATE usuarios SET acceso_concedido=1, actualizado_en=? WHERE id=?')->execute([madrid_now(), $id]);
-        send_app_email($user['email'], 'Cuenta aprobada - ' . APP_NAME, "Hola " . $user['nombre'] . ",\n\nTu cuenta ya ha sido aprobada. Ya puedes iniciar sesion y acceder a las secciones privadas de la web.\n\n" . base_url() . "/login");
+        send_app_email($user['email'], 'Cuenta aprobada - ' . APP_NAME, "Hola " . $user['nombre'] . ",\n\nTu cuenta ya ha sido aprobada. Ya puedes iniciar sesión y acceder a las secciones privadas de la web.\n\n" . base_url() . "/login");
         admin_log('Conceder acceso', 'Usuario ID ' . $id);
         flash('success', 'Acceso concedido correctamente.');
     } elseif ($action === 'revocar') {
@@ -384,7 +389,7 @@ function admin_save_user(int $id): void
     $password = (string)($_POST['password_nueva'] ?? '');
     if ($password !== '') {
         if (!strong_password($password)) {
-            flash('error', 'La nueva contrasena debe tener al menos 8 caracteres e incluir letras y numeros.');
+            flash('error', 'La nueva contraseña debe tener al menos 8 caracteres e incluir letras y números.');
             redirect_to('/admin/usuarios/' . $id . '/editar');
         }
         $stmt = db()->prepare('UPDATE usuarios SET nombre=?, apellidos=?, email=?, telefono=?, observaciones=?, role=?, acceso_concedido=?, email_verificado=?, password=?, actualizado_en=? WHERE id=?');
@@ -437,7 +442,7 @@ function admin_send_test_email(): void
 {
     $to = post_value('email_prueba') ?: admin_notification_email();
     if (!valid_email($to)) {
-        flash('error', 'Escribe un email valido para la prueba.');
+        flash('error', 'Escribe un email válido para la prueba.');
         redirect_to('/admin/email');
     }
     $ok = send_app_email($to, 'Prueba de email - ' . APP_NAME, "Si recibes este correo, Brevo esta funcionando correctamente.\n\nFecha: " . madrid_now());
@@ -449,18 +454,18 @@ function admin_send_test_email(): void
 function render_page(string $page): void
 {
     $titles = [
-        'index' => 'Inicio', 'presentacion' => 'Presentacion', 'faq' => 'Preguntas frecuentes', 'fases' => 'Fases', 'fase0' => 'Fase 0', 'fase1' => 'Fase 1', 'fase2' => 'Fase 2', 'fase3' => 'Fase 3', 'fase4' => 'Fase 4', 'fase5' => 'Fase 5', 'fase6' => 'Fase 6', 'fase7' => 'Fase 7', 'fase8' => 'Fase 8', 'fase9' => 'Fase 9',
-        'recursos' => 'Recursos', 'consejos' => 'Consejos', 'buscar' => 'Buscar', 'privacidad' => 'Privacidad', 'cookies' => 'Cookies', 'login' => 'Iniciar sesion', 'registro' => 'Registro', 'recuperar' => 'Recuperar contrasena', 'restablecer' => 'Nueva contrasena', 'confirmar-email' => 'Confirmar email', 'perfil' => 'Mi perfil', 'pendiente' => 'Cuenta pendiente', 'sin-acceso' => 'Sin acceso', 'mantenimiento' => 'Mantenimiento'
+        'index' => 'Inicio', 'presentacion' => 'Presentación', 'contacto' => 'Contacto', 'fases' => 'Fases', 'fase0' => 'Fase 0', 'fase1' => 'Fase 1', 'fase2' => 'Fase 2', 'fase3' => 'Fase 3', 'fase4' => 'Fase 4', 'fase5' => 'Fase 5', 'fase6' => 'Fase 6', 'fase7' => 'Fase 7', 'fase8' => 'Fase 8', 'fase9' => 'Fase 9',
+        'recursos' => 'Recursos', 'consejos' => 'Consejos', 'buscar' => 'Buscar', 'privacidad' => 'Privacidad', 'cookies' => 'Cookies', 'login' => 'Iniciar sesión', 'registro' => 'Registro', 'recuperar' => 'Recuperar contraseña', 'restablecer' => 'Nueva contraseña', 'confirmar-email' => 'Confirmar email', 'perfil' => 'Mi perfil', 'pendiente' => 'Cuenta pendiente', 'sin-acceso' => 'Sin acceso', 'mantenimiento' => 'Mantenimiento'
     ];
     render_layout($titles[$page] ?? APP_NAME, $page, function () use ($page) {
         match ($page) {
             'index' => home_page(),
-            'presentacion' => legacy_template_page('presentacion'),
-            'faq' => faq_page(),
+            'presentacion' => presentation_page(),
+            'contacto' => contact_page(),
             'fases' => phases_page(),
             'fase0', 'fase1', 'fase2', 'fase3', 'fase4', 'fase5', 'fase6', 'fase7', 'fase8', 'fase9' => phase_page($page),
-            'recursos' => legacy_template_page('recursos'),
-            'consejos' => legacy_template_page('consejos'),
+            'recursos' => resources_page(),
+            'consejos' => tips_page(),
             'buscar' => search_page(),
             'privacidad' => privacy_page(),
             'cookies' => cookies_page(),
@@ -473,7 +478,7 @@ function render_page(string $page): void
             'pendiente' => pending_page(),
             'sin-acceso' => no_access_page(),
             'mantenimiento' => maintenance_page(site_config()),
-            default => print_section('Pagina', '<p>Contenido no disponible.</p>'),
+            default => print_section('Página', '<p>Contenido no disponible.</p>'),
         };
     });
 }
@@ -509,12 +514,14 @@ function render_layout(string $title, string $current, callable $content): void
                     <?php menu_link('/index', 'Inicio', $current === 'index'); ?>
                     <?php if ($approvedUser): ?>
                         <?php menu_link('/fases', 'Fases', str_starts_with($current, 'fase')); ?>
-                        <?php menu_link('/recursos', 'Recursos', $current === 'recursos'); ?>
                         <?php menu_link('/consejos', 'Consejos', $current === 'consejos'); ?>
+                        <?php if (recovery_data()['recursos']): ?>
+                            <?php menu_link('/recursos', 'Recursos', $current === 'recursos'); ?>
+                        <?php endif; ?>
                         <?php menu_link('/buscar', 'Buscar', $current === 'buscar'); ?>
                     <?php else: ?>
                         <?php menu_link('/presentacion', 'Presentación', $current === 'presentacion'); ?>
-                        <?php menu_link('/faq', 'FAQ', $current === 'faq'); ?>
+                        <?php menu_link('/contacto', 'Contacto', $current === 'contacto'); ?>
                     <?php endif; ?>
                     <?php if ($user): ?>
                         <?php menu_link('/perfil', 'Mi perfil', $current === 'perfil'); ?>
@@ -547,10 +554,8 @@ function render_layout(string $title, string $current, callable $content): void
     </ul></div></nav>
     <?php endif; ?>
     <?php $content(); ?>
-    <?php if (!in_array($current, $adminPages, true)) contact_section($config, $user); ?>
-    <footer id="footer"><div class="inner"><ul class="copyright"><li>&copy; <?= APP_NAME ?></li><li><a href="/privacidad">Privacidad</a></li><li><a href="/cookies">Cookies</a></li><li><a href="#contact">Contacto</a></li></ul></div></footer>
+    <footer id="footer"><div class="inner"><ul class="copyright"><li>&copy; <?= APP_NAME ?></li><li><a href="/contacto">Contacto</a></li><li><a href="/privacidad">Privacidad</a></li><li><a href="/cookies">Cookies</a></li></ul><p class="footer-note">Esta guía es orientativa y no sustituye la valoración de tu fisioterapeuta o médico.</p></div></footer>
 </div>
-<?php if ($current === 'recursos'): ?><script src="<?= asset_url('/assets/js/carrousel.js') ?>"></script><?php endif; ?>
 <script src="<?= asset_url('/assets/js/app.js') ?>"></script>
 </body>
 </html><?php
@@ -589,101 +594,78 @@ function status_page(string $heading, string $message, array $actions = []): voi
     print_section($heading, $html);
 }
 
-function legacy_template_page(string $template): void
+function presentation_page(): void
 {
-    $file = find_legacy_template($template);
-    if (!is_file($file)) {
-        fallback_content_page($template);
-        return;
-    }
-
-    $html = file_get_contents($file) ?: '';
-    $start = stripos($html, '<div id="main"');
-    if ($start === false) {
-        fallback_content_page($template);
-        return;
-    }
-
-    $endMarkers = ['<!-- Contact -->', '<section th:replace="~{fragments :: contact}"></section>', '<footer th:replace', '<!-- Footer -->'];
-    $end = false;
-    foreach ($endMarkers as $marker) {
-        $pos = stripos($html, $marker, $start);
-        if ($pos !== false && ($end === false || $pos < $end)) {
-            $end = $pos;
-        }
-    }
-    if ($end === false) {
-        $end = stripos($html, '<!-- Scripts -->', $start);
-    }
-    $content = $end !== false ? substr($html, $start, $end - $start) : substr($html, $start);
-    echo clean_legacy_html($content);
-}
-
-function find_legacy_template(string $template): string
-{
-    $candidates = [
-        __DIR__ . '/templates/' . $template . '.html',
-        __DIR__ . '/templates_original/' . $template . '.html',
-        __DIR__ . '/templates/templates_original/' . $template . '.html',
-        __DIR__ . '/templates_original/templates/' . $template . '.html',
+    $user = current_user();
+    $faq = [
+        ['¿Cómo solicito acceso?', 'Regístrate desde la web. Tu cuenta quedará pendiente hasta que la revise un administrador.'],
+        ['¿Por qué no puedo ver las fases?', 'Las fases, los ejercicios y los consejos son privados. Mientras tu cuenta esté pendiente solo verás el inicio y esta presentación.'],
+        ['¿Cuánto tarda la aprobación?', 'Depende de la revisión manual. Si necesitas consultar el estado, escríbenos desde la página de contacto.'],
+        ['¿Sustituye esta guía a mi fisioterapeuta?', 'No. Es un apoyo para seguir el proceso de forma ordenada. Los tiempos y los ejercicios deben adaptarse a lo que indique tu fisioterapeuta o médico.'],
+        ['No me llega el email para recuperar la contraseña', 'La web intenta enviarlo automáticamente. Si falla, se avisa a un administrador para que pueda cambiarla a mano.'],
+        ['¿Puedo cambiar mis datos?', 'Sí. Con la sesión iniciada, entra en Mi perfil para cambiar tu nombre, teléfono o contraseña.'],
     ];
-    foreach ($candidates as $candidate) {
-        if (is_file($candidate)) {
-            return $candidate;
+    ?><div id="main"><section><div class="inner">
+    <header class="major"><h1>Presentación</h1><p>Qué es esta guía y cómo usarla.</p></header>
+    <div class="prose">
+        <p>Esta web organiza la recuperación de una lesión de ligamento cruzado anterior en <strong>diez fases</strong>, desde la preparación antes de la cirugía hasta la vuelta completa a la actividad. En cada fase encontrarás sus objetivos, las semanas aproximadas y los vídeos de los ejercicios con su explicación.</p>
+        <p>El contenido es privado: para verlo hace falta <strong>crear una cuenta</strong> y que un administrador la apruebe. Mientras tanto puedes ver el inicio y esta página.</p>
+    </div>
+    <?php if (!$user): ?>
+        <ul class="actions"><li><a class="button primary" href="/registro">Solicitar acceso</a></li><li><a class="button" href="/login">Ya tengo cuenta</a></li></ul>
+    <?php endif; ?>
+
+    <h2 id="preguntas" class="section-title">Preguntas frecuentes</h2>
+    <div class="faq-list">
+        <?php foreach ($faq as [$q, $a]): ?>
+            <details><summary><?= e($q) ?></summary><p><?= e($a) ?></p></details>
+        <?php endforeach; ?>
+    </div>
+    <p class="muted">¿Tienes otra duda? <a href="/contacto">Escríbenos</a>.</p>
+    </div></section></div><?php
+}
+
+function tips_page(): void
+{
+    $tips = [
+        ['fa-chart-line', 'Progresión', 'No avances de fase solo por el calendario. La movilidad, el control y la fuerza tienen que acompañar.'],
+        ['fa-hand-paper', 'Escucha a tu rodilla', 'Si un ejercicio provoca dolor fuerte, bloqueo o inflamación importante, para y coméntalo con tu fisioterapeuta.'],
+        ['fa-clipboard-list', 'Lleva un registro', 'Anota los ejercicios que haces, las molestias y los cambios. Ayuda a ver avances y a detectar sobrecargas.'],
+        ['fa-bed', 'Descansa', 'El descanso también forma parte del proceso. Alterna cargas y respeta los días de recuperación.'],
+        ['fa-snowflake', 'Controla la inflamación', 'Sobre todo al principio: frío, elevación de la pierna y no pasarse con la carga.'],
+        ['fa-comments', 'Pregunta', 'Si tienes dudas sobre el acceso o el contenido, usa la página de contacto.'],
+    ];
+    ?><div id="main"><section><div class="inner">
+    <header class="major"><h1>Consejos</h1><p>Pautas generales para avanzar sin forzar. Léelas antes de empezar cada fase.</p></header>
+    <div class="advice-grid">
+        <?php foreach ($tips as [$icon, $title, $text]): ?>
+            <article><span class="icon-dot" aria-hidden="true"><i class="fas <?= e($icon) ?>"></i></span><h3><?= e($title) ?></h3><p><?= e($text) ?></p></article>
+        <?php endforeach; ?>
+    </div>
+    <p class="notice warning"><strong>Importante:</strong> esta guía es orientativa y no sustituye la valoración de tu fisioterapeuta o médico.</p>
+    </div></section></div><?php
+}
+
+function resources_page(): void
+{
+    $recursos = recovery_data()['recursos'];
+    $html = '<p>Documentos y material de apoyo para consultar durante el proceso.</p>';
+    if (!$recursos) {
+        $html .= '<div class="phase-empty"><p>Todavía no hay documentos.</p><a class="button" href="/fases">Ver las fases</a></div>';
+    } else {
+        $html .= '<ul class="resource-list">';
+        foreach ($recursos as $r) {
+            $url = (string)($r['url'] ?? '');
+            $isPdf = str_ends_with(strtolower($url), '.pdf');
+            $html .= '<li><a href="' . e($url) . '" target="_blank" rel="noopener">'
+                . '<span class="icon-dot" aria-hidden="true"><i class="' . ($isPdf ? 'far fa-file-pdf' : 'fas fa-link') . '"></i></span>'
+                . '<span><strong>' . e($r['titulo'] ?? $url) . '</strong>'
+                . (!empty($r['descripcion']) ? '<small>' . e($r['descripcion']) . '</small>' : '')
+                . '</span></a></li>';
         }
+        $html .= '</ul>';
     }
-    return $candidates[0];
-}
-
-function fallback_content_page(string $page): void
-{
-    if ($page === 'fases') {
-        phases_page();
-        return;
-    }
-    if (preg_match('/^fase[0-9]$/', $page)) {
-        phase_page($page);
-        return;
-    }
-    if ($page === 'recursos') {
-        resources_page();
-        return;
-    }
-    if ($page === 'consejos') {
-        print_section('Consejos', '<ul><li>Avanza con constancia y sin forzar.</li><li>Anota sensaciones despues de cada sesion.</li><li>Si aparece dolor intenso, para y consulta con un profesional.</li></ul>');
-        return;
-    }
-    if ($page === 'presentacion') {
-        print_section('Presentacion', '<p>Este espacio organiza el proceso de recuperacion en fases claras, con recursos y consejos para avanzar paso a paso.</p>');
-        return;
-    }
-    if ($page === 'privacidad') {
-        print_section('Privacidad', '<p>Los datos de registro y contacto se usan solo para gestionar el acceso, responder mensajes y administrar la web.</p>');
-        return;
-    }
-    if ($page === 'pendiente') {
-        print_section('Cuenta pendiente', '<p>Tu cuenta se ha creado correctamente y queda pendiente de aprobacion por un administrador.</p>');
-        return;
-    }
-    if ($page === 'sin-acceso') {
-        print_section('Sin acceso', '<p>No tienes permiso para ver esta zona.</p>');
-        return;
-    }
-    print_section('Contenido no disponible', '<p>No se encontro la plantilla original.</p>');
-}
-
-function clean_legacy_html(string $html): string
-{
-    $html = preg_replace('/\s+xmlns(:[a-zA-Z0-9_-]+)?="[^"]*"/', '', $html) ?? $html;
-    $html = preg_replace('/\s+(th|sec):[a-zA-Z0-9_-]+="[^"]*"/', '', $html) ?? $html;
-    $html = preg_replace('/\s+th:[a-zA-Z0-9_-]+="[^"]*"/', '', $html) ?? $html;
-    $html = str_replace(
-        ['href="@{/login}"', 'href="@{/registro}"', 'href="@{/index}"', 'href="@{/admin}"'],
-        ['href="/login"', 'href="/registro"', 'href="/index"', 'href="/admin"'],
-        $html
-    );
-    $html = preg_replace('/\s+th:href="\@\{([^"]+)\}"/', '', $html) ?? $html;
-    return $html;
+    print_section('Recursos', $html);
 }
 
 function home_page(): void
@@ -691,7 +673,21 @@ function home_page(): void
     $user = current_user();
     $approved = $user && !empty($user['acceso_concedido']);
     $data = recovery_data();
-    $totalVideos = count(array_filter($data['videos'], fn($v) => $v['fase'] !== null));
+    $assigned = array_filter($data['videos'], fn($v) => $v['fase'] !== null);
+    $totalVideos = count($assigned);
+    $withSheet = count(array_filter($assigned, fn($v) => trim($v['objetivo'] . $v['series'] . $v['precauciones']) !== ''));
+    // Solo se promete la ficha cuando la mayoria de ejercicios la tienen
+    $videoText = $withSheet >= $totalVideos / 2
+        ? $totalVideos . ' vídeos con objetivo, series y precauciones.'
+        : $totalVideos . ' vídeos de ejercicios, ordenados por fase.';
+    $cards = [
+        ['fa-route', 'Fases', '/fases', '10 etapas con sus semanas aproximadas y objetivos.'],
+        ['fa-play', 'Ejercicios en vídeo', '/fases', $videoText],
+        ['fa-lightbulb', 'Consejos', '/consejos', 'Pautas para progresar sin forzar.'],
+    ];
+    if ($data['recursos']) {
+        $cards[] = ['fa-folder-open', 'Recursos', '/recursos', 'Documentos y material de apoyo.'];
+    }
     ?><div id="main"><div class="inner">
     <section class="hero">
         <span class="eyebrow">Ligamento cruzado anterior</span>
@@ -717,12 +713,7 @@ function home_page(): void
     <section>
         <header class="major"><h2>Cómo está organizada</h2></header>
         <div class="link-cards">
-            <?php foreach ([
-                ['fa-route', 'Fases', '/fases', '10 etapas con sus semanas aproximadas y objetivos.'],
-                ['fa-play', 'Ejercicios en vídeo', '/fases', $totalVideos . ' vídeos con objetivo, series y precauciones.'],
-                ['fa-lightbulb', 'Consejos', '/consejos', 'Pautas para progresar sin forzar.'],
-                ['fa-folder-open', 'Recursos', '/recursos', 'Documentos y material de apoyo.'],
-            ] as [$icon, $title, $href, $text]): ?>
+            <?php foreach ($cards as [$icon, $title, $href, $text]): ?>
                 <a class="link-card" href="<?= e($approved ? $href : '/presentacion') ?>">
                     <span class="icon-dot" aria-hidden="true"><i class="fas <?= e($icon) ?>"></i></span>
                     <h3><?= e($title) ?></h3>
@@ -772,13 +763,15 @@ function phases_page(): void
     echo '<header class="major"><h1>Fases de recuperación</h1><p>Diez etapas, desde la preparación antes de la cirugía hasta la vuelta completa a la actividad. Las semanas son orientativas: avanza cuando lo indique tu fisioterapeuta.</p></header>';
     echo '<ol class="timeline">';
     foreach ($data['fases'] as $n => $f) {
-        $count = count(phase_videos((int)$n));
-        echo '<li><a class="timeline-item' . ($count ? ' has-videos' : '') . '" href="/fase' . (int)$n . '">'
+        $phaseVideos = phase_videos((int)$n);
+        $count = count($phaseVideos);
+        $ids = e(implode(',', array_column($phaseVideos, 'id')));
+        echo '<li><a class="timeline-item' . ($count ? ' has-videos' : '') . '" href="/fase' . (int)$n . '" data-video-ids="' . $ids . '">'
             . '<span class="timeline-num">' . (int)$n . '</span>'
             . '<div class="timeline-body"><h3>Fase ' . (int)$n . ' · ' . e($f['etapa']) . '</h3>'
             . '<span class="timeline-meta">' . e($f['semanas']) . '</span>'
             . '<p>' . e($f['descripcion']) . '</p></div>'
-            . '<span class="timeline-count">' . ($count ? $count . ' ' . ($count === 1 ? 'ejercicio' : 'ejercicios') : 'Próximamente') . '</span>'
+            . '<span class="timeline-count" data-total="' . $count . '">' . ($count ? $count . ' ' . ($count === 1 ? 'ejercicio' : 'ejercicios') : 'Próximamente') . '</span>'
             . '</a></li>';
     }
     echo '</ol></div></section></div>';
@@ -801,7 +794,8 @@ function phase_page(string $page): void
         . '<h1>Fase ' . $n . ' · ' . e($fase['etapa']) . '</h1>'
         . '<div class="phase-meta"><span class="chip"><i class="far fa-calendar" aria-hidden="true"></i>' . e($fase['semanas']) . '</span>'
         . '<span class="chip' . ($videos ? ' accent' : '') . '"><i class="fas fa-play" aria-hidden="true"></i>' . count($videos) . ' ' . (count($videos) === 1 ? 'ejercicio' : 'ejercicios') . '</span></div>'
-        . '<p class="lead">' . e($fase['descripcion']) . '</p></div>';
+        . '<p class="lead">' . e($fase['descripcion']) . '</p>'
+        . '<p class="safety-note"><i class="fas fa-info-circle" aria-hidden="true"></i> Esta guía no sustituye a tu fisioterapeuta. Si aparece dolor fuerte, inflamación o bloqueo, para y consúltalo.</p></div>';
 
     if (!$first) {
         echo '<div class="phase-empty"><p>Todavía no hay ejercicios en esta fase.</p><a class="button" href="/fases">Ver todas las fases</a></div>';
@@ -815,7 +809,8 @@ function phase_page(string $page): void
         echo '<div class="player-main">'
             . '<div class="player-video"><iframe src="https://www.youtube-nocookie.com/embed/' . e($first['id']) . '" title="' . e($first['titulo']) . '" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen loading="lazy"></iframe></div>'
             . '<div class="exercise">'
-            . '<div class="exercise-top"><span class="exercise-counter" data-ex-counter>Ejercicio 1 de ' . count($videos) . '</span></div>'
+            . '<div class="exercise-top"><span class="exercise-counter" data-ex-counter>Ejercicio 1 de ' . count($videos) . '</span>'
+            . '<button type="button" class="done-toggle" data-ex-done aria-pressed="false" hidden><i class="fas fa-check" aria-hidden="true"></i><span>Marcar como hecho</span></button></div>'
             . '<h2 data-ex-title>' . e($first['titulo']) . '</h2>'
             . '<div data-ex-facts>' . exercise_facts_html($first) . '</div>'
             . '<div class="exercise-nav"><button type="button" class="button" data-ex-prev>&larr; Anterior</button>'
@@ -823,29 +818,35 @@ function phase_page(string $page): void
             . '<button type="button" class="button primary" data-ex-next>Siguiente &rarr;</button></div>'
             . '</div></div>';
 
-        echo '<aside class="playlist" aria-label="Ejercicios de la fase"><div class="playlist-head"><strong>Ejercicios</strong><span>' . count($videos) . '</span></div>';
+        echo '<aside class="playlist" aria-label="Ejercicios de la fase"><div class="playlist-head"><strong>Ejercicios</strong><span data-progress>' . count($videos) . '</span></div>'
+            . '<div class="playlist-progress" data-progress-bar hidden><span></span></div>';
         if (count($videos) > 8) {
             echo '<div class="playlist-filter"><label class="visually-hidden" for="ex-filter">Buscar ejercicio</label><input id="ex-filter" type="search" placeholder="Buscar ejercicio…" autocomplete="off"></div>';
         }
         echo '<ol>';
         foreach ($videos as $i => $v) {
-            echo '<li><button type="button" data-index="' . $i . '"' . ($i === 0 ? ' aria-current="true"' : '') . '><span class="num">' . ($i + 1) . '</span><span>' . e($v['titulo']) . '</span></button></li>';
+            echo '<li><button type="button" data-index="' . $i . '"' . ($i === 0 ? ' aria-current="true"' : '') . '><span class="num">' . ($i + 1) . '</span><span>' . e($v['titulo']) . '</span><i class="fas fa-check done-mark" aria-hidden="true"></i></button></li>';
         }
-        echo '</ol></aside></div>';
+        echo '</ol><div class="playlist-foot" data-progress-reset hidden><button type="button" class="link-button">Desmarcar todos</button></div></aside></div>';
         echo '<script type="application/json" id="phase-videos-data">' . $json . '</script>';
     }
 
     $prev = $n > 0 && isset($fases[$n - 1]) ? $n - 1 : null;
     $next = isset($fases[$n + 1]) ? $n + 1 : null;
+
+    $criterios = array_filter(array_map('trim', $fase['criterios'] ?? []));
+    if ($criterios) {
+        echo '<section class="criteria"><h2>' . ($next !== null ? 'Para pasar a la fase ' . $next : 'Para dar por completada la recuperación') . '</h2>'
+            . '<p class="muted">Además de las semanas, comprueba con tu fisioterapeuta que cumples:</p><ul class="check-list">';
+        foreach ($criterios as $c) {
+            echo '<li><i class="fas fa-check-circle" aria-hidden="true"></i>' . e($c) . '</li>';
+        }
+        echo '</ul></section>';
+    }
     echo '<nav class="phase-pager" aria-label="Otras fases">';
     if ($prev !== null) echo '<a class="prev" href="/fase' . $prev . '"><small class="muted">&larr; Fase anterior</small><strong>Fase ' . $prev . ' · ' . e($fases[$prev]['etapa']) . '</strong></a>';
     if ($next !== null) echo '<a class="next" href="/fase' . $next . '"><small class="muted">Fase siguiente &rarr;</small><strong>Fase ' . $next . ' · ' . e($fases[$next]['etapa']) . '</strong></a>';
     echo '</nav></div></section></div>';
-}
-
-function resources_page(): void
-{
-    print_section('Recursos', '<p>Material de apoyo para consultar durante el proceso.</p><ul><li><a href="/DocRecursos/Prueba.pdf" target="_blank" rel="noopener">Documento PDF de prueba</a></li></ul><span class="image main"><img src="/images/banner.jpg" alt=""></span>');
 }
 
 function search_page(): void
@@ -853,6 +854,9 @@ function search_page(): void
     $q = trim((string)($_GET['q'] ?? ''));
     // Paginas + ejercicios (cada ejercicio enlaza a su fase y se abre directamente)
     $catalog = page_catalog();
+    if (!recovery_data()['recursos']) {
+        $catalog = array_values(array_filter($catalog, fn($p) => $p['url'] !== '/recursos'));
+    }
     $fases = recovery_data()['fases'];
     foreach (array_keys($fases) as $f) {
         foreach (phase_videos((int)$f) as $pos => $v) {
@@ -870,45 +874,33 @@ function search_page(): void
     </div></section></div><?php
 }
 
-function faq_page(): void
-{
-    $html = '<div class="faq-list">'
-        . '<article><h3>Como solicito acceso?</h3><p>Registrate desde la web. Tu cuenta quedara pendiente hasta que administracion la revise.</p></article>'
-        . '<article><h3>Por que no puedo ver las fases?</h3><p>Las fases y recursos son privados. Si tu cuenta esta pendiente, solo veras Inicio y Presentacion.</p></article>'
-        . '<article><h3>Cuanto tarda la aprobacion?</h3><p>Depende de la revision manual. Puedes enviar un mensaje desde Contacto si necesitas consultar el estado.</p></article>'
-        . '<article><h3>No me llega el email de recuperar contrasena</h3><p>La web intentara enviarlo por Brevo. Si falla, se crea un aviso interno para que administracion pueda cambiarla manualmente.</p></article>'
-        . '<article><h3>Puedo cambiar mis datos?</h3><p>Si has iniciado sesion, entra en Mi perfil para actualizar nombre, telefono y contrasena.</p></article>'
-        . '</div>';
-    print_section('Preguntas frecuentes', $html);
-}
-
 function recover_page(): void
 {
-    print_section('Recuperar contrasena', notices() . '<p>Escribe el email de tu cuenta. La web intentara enviar un enlace; si InfinityFree no lo permite, se avisara a administracion para cambiarla manualmente.</p><form method="post" action="/recuperar"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><div class="fields"><div class="field"><label>Email</label><input type="email" name="email" required></div></div><ul class="actions"><li><input class="primary" type="submit" value="Solicitar nueva contrasena"></li><li><a class="button" href="/login">Volver</a></li></ul></form>');
+    print_section('Recuperar contraseña', notices() . '<p>Escribe el email de tu cuenta. La web intentará enviar un enlace; si InfinityFree no lo permite, se avisará a administración para cambiarla manualmente.</p><form method="post" action="/recuperar"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><div class="fields"><div class="field"><label>Email</label><input type="email" name="email" required></div></div><ul class="actions"><li><input class="primary" type="submit" value="Solicitar nueva contraseña"></li><li><a class="button" href="/login">Volver</a></li></ul></form>');
 }
 
 function reset_page(): void
 {
     $token = trim((string)($_GET['token'] ?? $_POST['token'] ?? ''));
     if ($token === '') {
-        print_section('Nueva contrasena', notices() . '<p class="notice error">El enlace no es valido o esta incompleto.</p><p><a class="button" href="/recuperar">Pedir otro enlace</a></p>');
+        print_section('Nueva contraseña', notices() . '<p class="notice error">El enlace no es válido o está incompleto.</p><p><a class="button" href="/recuperar">Pedir otro enlace</a></p>');
         return;
     }
-    print_section('Nueva contrasena', notices() . '<form method="post" action="/restablecer"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><input type="hidden" name="token" value="' . e($token) . '"><div class="fields"><div class="field"><label>Nueva contrasena</label><input type="password" name="password" minlength="8" required></div></div><ul class="actions"><li><input class="primary" type="submit" value="Guardar contrasena"></li></ul></form>');
+    print_section('Nueva contraseña', notices() . '<form method="post" action="/restablecer"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><input type="hidden" name="token" value="' . e($token) . '"><div class="fields"><div class="field"><label>Nueva contraseña</label><input type="password" name="password" minlength="8" required></div></div><ul class="actions"><li><input class="primary" type="submit" value="Guardar contraseña"></li></ul></form>');
 }
 
 function login_page(): void
 {
-    $notice = isset($_GET['logout']) ? '<p class="notice success">Sesion cerrada correctamente.</p>' : '';
-    $notice .= isset($_GET['error']) ? '<p class="notice error">No hemos podido iniciar sesion. Revisa email y contrasena.</p>' : '';
+    $notice = isset($_GET['logout']) ? '<p class="notice success">Sesión cerrada correctamente.</p>' : '';
+    $notice .= isset($_GET['error']) ? '<p class="notice error">No hemos podido iniciar sesión. Revisa email y contraseña.</p>' : '';
     $notice .= isset($_GET['blocked']) ? '<p class="notice error">Demasiados intentos. Espera unos minutos y vuelve a probar.</p>' : '';
-    print_section('Iniciar sesion', $notice . '<form method="post" action="/login"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><div class="fields"><div class="field"><label>Email</label><input type="email" name="username" required></div><div class="field"><label>Contrasena</label><input type="password" name="password" required></div></div><ul class="actions"><li><input type="submit" value="Entrar" class="primary"></li><li><a href="/registro" class="button">Crear cuenta</a></li><li><a href="/recuperar" class="button">He olvidado mi contrasena</a></li></ul></form>');
+    print_section('Iniciar sesión', $notice . '<form method="post" action="/login"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><div class="fields"><div class="field"><label>Email</label><input type="email" name="username" required></div><div class="field"><label>Contraseña</label><input type="password" name="password" required></div></div><ul class="actions"><li><input type="submit" value="Entrar" class="primary"></li><li><a href="/registro" class="button">Crear cuenta</a></li><li><a href="/recuperar" class="button">He olvidado mi contraseña</a></li></ul></form>');
 }
 
 function register_page(): void
 {
     $error = flash('error');
-    $html = ($error ? '<p class="notice error">' . e($error) . '</p>' : '') . '<form method="post" action="/registro"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><div class="fields"><div class="field half"><label>Nombre</label><input name="nombre" required></div><div class="field half"><label>Apellidos</label><input name="apellidos" required></div><div class="field half"><label>Email</label><input type="email" name="email" required></div><div class="field half"><label>Telefono</label><input name="telefono"></div><div class="field"><label>Contrasena</label><input type="password" name="password" minlength="8" required><small>Minimo 8 caracteres, con letras y numeros.</small></div><div class="field"><label>Motivo por el que solicitas acceso</label><textarea name="observaciones" rows="4" maxlength="500" placeholder="Cuéntanos brevemente por que necesitas acceso"></textarea></div></div><ul class="actions"><li><input class="primary" type="submit" value="Crear cuenta"></li></ul></form>';
+    $html = ($error ? '<p class="notice error">' . e($error) . '</p>' : '') . '<form method="post" action="/registro"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><div class="fields"><div class="field half"><label>Nombre</label><input name="nombre" required></div><div class="field half"><label>Apellidos</label><input name="apellidos" required></div><div class="field half"><label>Email</label><input type="email" name="email" required></div><div class="field half"><label>Teléfono</label><input name="telefono"></div><div class="field"><label>Contraseña</label><input type="password" name="password" minlength="8" required><small>Mínimo 8 caracteres, con letras y números.</small></div><div class="field"><label>Motivo por el que solicitas acceso</label><textarea name="observaciones" rows="4" maxlength="500" placeholder="Cuéntanos brevemente por que necesitas acceso"></textarea></div></div><ul class="actions"><li><input class="primary" type="submit" value="Crear cuenta"></li></ul></form>';
     print_section('Registro', $html);
 }
 
@@ -919,20 +911,20 @@ function profile_page(): void
     $success = flash('success');
     $html = ($error ? '<p class="notice error">' . e($error) . '</p>' : '') . ($success ? '<p class="notice success">' . e($success) . '</p>' : '');
     $estado = (bool)$user['acceso_concedido'] ? '<span class="status approved">Aprobada</span>' : '<span class="status pending">Pendiente</span>';
-    $html .= '<div class="profile-summary"><article><strong>Estado</strong>' . $estado . '</article><article><strong>Registro</strong>' . e((string)$user['creado_en']) . '</article><article><strong>Ultimo acceso</strong>' . e((string)($user['ultimo_login_en'] ?? '')) . '</article></div>';
-    $html .= '<form method="post" action="/perfil"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><div class="fields"><div class="field half"><label>Nombre</label><input name="nombre" value="' . e($user['nombre']) . '" required></div><div class="field half"><label>Apellidos</label><input name="apellidos" value="' . e($user['apellidos']) . '" required></div><div class="field half"><label>Email</label><input value="' . e($user['email']) . '" disabled></div><div class="field half"><label>Telefono</label><input name="telefono" value="' . e($user['telefono']) . '"></div><div class="field half"><label>Contrasena actual</label><input type="password" name="password_actual"></div><div class="field half"><label>Nueva contrasena</label><input type="password" name="password_nueva" minlength="8"></div></div><ul class="actions"><li><input class="primary" type="submit" value="Guardar"></li></ul></form>';
+    $html .= '<div class="profile-summary"><article><strong>Estado</strong>' . $estado . '</article><article><strong>Registro</strong>' . e((string)$user['creado_en']) . '</article><article><strong>Último acceso</strong>' . e((string)($user['ultimo_login_en'] ?? '')) . '</article></div>';
+    $html .= '<form method="post" action="/perfil"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><div class="fields"><div class="field half"><label>Nombre</label><input name="nombre" value="' . e($user['nombre']) . '" required></div><div class="field half"><label>Apellidos</label><input name="apellidos" value="' . e($user['apellidos']) . '" required></div><div class="field half"><label>Email</label><input value="' . e($user['email']) . '" disabled></div><div class="field half"><label>Teléfono</label><input name="telefono" value="' . e($user['telefono']) . '"></div><div class="field half"><label>Contraseña actual</label><input type="password" name="password_actual"></div><div class="field half"><label>Nueva contraseña</label><input type="password" name="password_nueva" minlength="8"></div></div><ul class="actions"><li><input class="primary" type="submit" value="Guardar"></li></ul></form>';
     $html .= user_message_history($user);
     print_section('Mi perfil', $html);
 }
 
 function privacy_page(): void
 {
-    print_section('Privacidad', '<p>Los datos de registro se usan para identificar la cuenta, revisar el acceso y permitir la comunicacion con la web.</p><ul><li>Los mensajes de contacto quedan guardados para poder responderlos y gestionarlos desde administracion.</li><li>Las cuentas pendientes solo pueden ver las zonas publicas hasta que un administrador apruebe el acceso.</li><li>Puedes pedir la revision o eliminacion de tus datos usando el email de contacto de la web.</li></ul><p><a class="button" href="/cookies">Ver politica de cookies</a></p>');
+    print_section('Privacidad', '<p>Los datos de registro se usan para identificar la cuenta, revisar el acceso y permitir la comunicación con la web.</p><ul><li>Los mensajes de contacto quedan guardados para poder responderlos y gestionarlos desde administración.</li><li>Las cuentas pendientes solo pueden ver las zonas publicas hasta que un administrador apruebe el acceso.</li><li>Puedes pedir la revisión o eliminación de tus datos usando el email de contacto de la web.</li></ul><p><a class="button" href="/cookies">Ver política de cookies</a></p>');
 }
 
 function cookies_page(): void
 {
-    print_section('Cookies', '<p>La web usa cookies tecnicas de sesion para mantener el inicio de sesion y proteger los formularios. No se usan cookies publicitarias.</p><ul><li>Cookie de sesion: necesaria para entrar, cerrar sesion y enviar formularios.</li><li>Token de seguridad: ayuda a evitar envios falsos de formularios.</li></ul><p><a class="button" href="/privacidad">Volver a privacidad</a></p>');
+    print_section('Cookies', '<p>La web usa cookies técnicas de sesión para mantener el inicio de sesión y proteger los formularios. No se usan cookies publicitarias.</p><ul><li>Cookie de sesión: necesaria para entrar, cerrar sesión y enviar formularios.</li><li>Token de seguridad: ayuda a evitar envíos falsos de formularios.</li></ul><p><a class="button" href="/privacidad">Volver a privacidad</a></p>');
 }
 
 function pending_page(): void
@@ -943,7 +935,7 @@ function pending_page(): void
     $user = current_user();
     $actions = '<ul class="actions">'
         . '<li><a href="/index" class="button primary">Volver al inicio</a></li>'
-        . '<li><a href="/presentacion" class="button">Ver presentacion</a></li>';
+        . '<li><a href="/presentacion" class="button">Ver presentación</a></li>';
     if ($email !== '') {
         $actions .= '<li><a href="mailto:' . e($email) . '" class="button">Email</a></li>';
     }
@@ -954,9 +946,9 @@ function pending_page(): void
 
     print_section(
         'Solicitud enviada',
-        '<p class="notice">Tu cuenta se ha creado correctamente y esta pendiente de revision.</p>'
-        . '<p>Cuando se apruebe la cuenta, podras entrar a las secciones privadas de la web. Mientras tanto, puedes seguir viendo el inicio y la presentacion.</p>'
-        . '<p>Si necesitas consultar el estado de tu solicitud o acelerar la revision, usa el contacto de la web.</p>'
+        '<p class="notice">Tu cuenta se ha creado correctamente y está pendiente de revisión.</p>'
+        . '<p>Cuando se apruebe la cuenta, podrás entrar a las secciones privadas de la web. Mientras tanto, puedes seguir viendo el inicio y la presentación.</p>'
+        . '<p>Si necesitas consultar el estado de tu solicitud o acelerar la revisión, usa el contacto de la web.</p>'
         . $actions
     );
 }
@@ -965,39 +957,55 @@ function no_access_page(): void
 {
     $user = current_user();
     $message = $user && !(bool)$user['acceso_concedido']
-        ? 'Tu cuenta esta registrada, pero todavia esta pendiente de aprobacion. Puedes seguir viendo el inicio y la presentacion; cuando se apruebe, podras entrar a las fases y recursos privados.'
+        ? 'Tu cuenta está registrada, pero todavía está pendiente de aprobación. Puedes seguir viendo el inicio y la presentación; cuando se apruebe, podrás entrar a las fases y recursos privados.'
         : 'No tienes permiso para ver esta zona.';
 
-    status_page('Sin acceso', $message, [['/index', 'Volver al inicio'], ['/presentacion', 'Ver presentacion'], ['#contact', 'Contactar']]);
+    status_page('Sin acceso', $message, [['/index', 'Volver al inicio'], ['/presentacion', 'Ver presentación'], ['/contacto', 'Contactar']]);
 }
 
 function maintenance_page(array $config): void
 {
-    status_page('Mantenimiento', (string)$config['mensaje_mantenimiento'], [['javascript:history.back()', 'Volver atras'], ['/index', 'Ir al inicio']]);
+    status_page('Mantenimiento', (string)$config['mensaje_mantenimiento'], [['javascript:history.back()', 'Volver atrás'], ['/index', 'Ir al inicio']]);
 }
 
-function contact_section(array $config, ?array $user): void
+function contact_page(): void
 {
+    $config = site_config();
+    $user = current_user();
     $sent = flash('mensajeEnviado');
     $error = flash('mensajeError');
-    ?><section id="contact"><div class="inner"><section>
-    <?= $sent ? '<p class="notice success">' . e($sent) . '</p>' : '' ?>
-    <?= $error ? '<p class="notice error">' . e($error) . '</p>' : '' ?>
-    <?php if ($user): ?>
-        <form method="post" action="/mensajes"><input type="hidden" name="_csrf" value="<?= csrf_token() ?>"><div class="fields">
-            <div class="field">
-                <label>Mensaje</label>
-                <textarea name="message" rows="6" required minlength="10" maxlength="2000"></textarea>
-            </div>
-        </div><input type="hidden" name="website" value=""><ul class="actions"><li><input type="submit" value="Enviar mensaje" class="primary"></li><li><input type="reset" value="Limpiar"></li></ul></form>
-    <?php else: ?>
-        <p>Para poder enviar un mensaje tienes que estar registrado. Podras contactar aunque tu cuenta siga pendiente de aprobacion.</p>
-        <ul class="actions">
-            <li><a href="/registro" class="button primary">Registrate</a></li>
-            <li><a href="/login" class="button">Inicia sesion</a></li>
-        </ul>
-    <?php endif; ?>
-    </section><section class="split"><?php if ($config['email_contacto']): ?><section><div class="contact-method"><span class="icon solid alt fa-envelope"></span><h3>Email</h3><a href="mailto:<?= e($config['email_contacto']) ?>"><?= e($config['email_contacto']) ?></a></div></section><?php endif; ?><?php if ($config['whatsapp_contacto']): ?><section><div class="contact-method"><span class="icon brands alt fa-whatsapp"></span><h3>WhatsApp</h3><a href="<?= e(whatsapp_url($config)) ?>"><?= e($config['whatsapp_contacto']) ?></a></div></section><?php endif; ?></section></div></section><?php
+    ?><div id="main"><section><div class="inner">
+    <header class="major"><h1>Contacto</h1><p>¿Dudas sobre el acceso, el contenido o algún problema con la web? Escríbenos.</p></header>
+    <div class="contact-grid">
+        <div>
+            <?= $sent ? '<p class="notice success">' . e($sent) . '</p>' : '' ?>
+            <?= $error ? '<p class="notice error">' . e($error) . '</p>' : '' ?>
+            <?php if ($user): ?>
+                <form method="post" action="/mensajes"><input type="hidden" name="_csrf" value="<?= csrf_token() ?>">
+                    <div class="fields"><div class="field">
+                        <label for="message">Mensaje</label>
+                        <textarea id="message" name="message" rows="7" required minlength="10" maxlength="2000"></textarea>
+                        <small>Te responderemos a <?= e($user['email']) ?>.</small>
+                    </div></div>
+                    <input type="hidden" name="website" value="">
+                    <ul class="actions"><li><input type="submit" value="Enviar mensaje" class="primary"></li></ul>
+                </form>
+            <?php else: ?>
+                <p>Para enviar un mensaje tienes que tener una cuenta. Podrás escribir aunque tu cuenta siga pendiente de aprobación.</p>
+                <ul class="actions">
+                    <li><a href="/registro" class="button primary">Regístrate</a></li>
+                    <li><a href="/login" class="button">Inicia sesión</a></li>
+                </ul>
+            <?php endif; ?>
+        </div>
+        <?php if ($config['email_contacto'] || $config['whatsapp_contacto']): ?>
+        <div class="contact-methods">
+            <?php if ($config['email_contacto']): ?><div class="contact-method"><span class="icon solid fa-envelope" aria-hidden="true"></span><h3>Email</h3><a href="mailto:<?= e($config['email_contacto']) ?>"><?= e($config['email_contacto']) ?></a></div><?php endif; ?>
+            <?php if ($config['whatsapp_contacto']): ?><div class="contact-method"><span class="icon brands fa-whatsapp" aria-hidden="true"></span><h3>WhatsApp</h3><a href="<?= e(whatsapp_url($config)) ?>" target="_blank" rel="noopener"><?= e($config['whatsapp_contacto']) ?></a></div><?php endif; ?>
+        </div>
+        <?php endif; ?>
+    </div>
+    </div></section></div><?php
 }
 
 function render_admin(string $path): void
@@ -1028,7 +1036,7 @@ function render_admin_panel(): void
         ['ultima copia', $config['ultima_copia_descargada'] ?: 'pendiente', '/admin/copias'],
     ];
     render_layout('Panel admin', 'admin', function () use ($stats, $config) {
-        echo '<div id="main" class="alt"><section><div class="inner"><header class="major"><h1>Panel de administracion</h1></header>';
+        echo '<div id="main" class="alt"><section><div class="inner"><header class="major"><h1>Panel de administración</h1></header>';
         echo notices();
         if ((bool)$config['mantenimiento_activo']) echo '<p class="notice maintenance-alert">Modo mantenimiento activo.</p>';
         echo '<div class="dashboard-grid">';
@@ -1094,7 +1102,7 @@ function render_admin_user_edit(int $id): void
     if (!$u) redirect_to('/admin/usuarios');
     render_layout('Editar usuario', 'usuarios', function () use ($u) {
         echo '<div id="main" class="alt"><section><div class="inner"><header class="major"><h1>Editar usuario</h1></header>' . notices();
-        echo '<form method="post" action="/admin/usuarios/' . (int)$u['id'] . '/editar"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><div class="fields"><div class="field half"><label>Nombre</label><input name="nombre" value="' . e($u['nombre']) . '"></div><div class="field half"><label>Apellidos</label><input name="apellidos" value="' . e($u['apellidos']) . '"></div><div class="field"><label>Email</label><input name="email" value="' . e($u['email']) . '"></div><div class="field half"><label>Telefono</label><input name="telefono" value="' . e($u['telefono']) . '"></div><div class="field half"><label>Rol</label><select name="role"><option ' . ($u['role'] === 'USER' ? 'selected' : '') . '>USER</option><option ' . ($u['role'] === 'ADMIN' ? 'selected' : '') . '>ADMIN</option></select></div><div class="field half"><input type="checkbox" id="acc" name="acceso_concedido" ' . ((bool)$u['acceso_concedido'] ? 'checked' : '') . '><label for="acc">Acceso concedido</label></div><div class="field half"><input type="checkbox" id="emailok" name="email_verificado" ' . (!isset($u['email_verificado']) || (bool)$u['email_verificado'] ? 'checked' : '') . '><label for="emailok">Email confirmado</label></div><div class="field"><label>Observaciones</label><textarea name="observaciones">' . e($u['observaciones']) . '</textarea></div><div class="field"><label>Nueva contrasena</label><input type="password" name="password_nueva"></div></div><ul class="actions"><li><input class="primary" type="submit" value="Guardar"></li><li><a class="button" href="/admin/usuarios">Volver a usuarios</a></li><li><a class="button" href="/admin">Volver al panel</a></li></ul></form></div></section></div>';
+        echo '<form method="post" action="/admin/usuarios/' . (int)$u['id'] . '/editar"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><div class="fields"><div class="field half"><label>Nombre</label><input name="nombre" value="' . e($u['nombre']) . '"></div><div class="field half"><label>Apellidos</label><input name="apellidos" value="' . e($u['apellidos']) . '"></div><div class="field"><label>Email</label><input name="email" value="' . e($u['email']) . '"></div><div class="field half"><label>Teléfono</label><input name="telefono" value="' . e($u['telefono']) . '"></div><div class="field half"><label>Rol</label><select name="role"><option ' . ($u['role'] === 'USER' ? 'selected' : '') . '>USER</option><option ' . ($u['role'] === 'ADMIN' ? 'selected' : '') . '>ADMIN</option></select></div><div class="field half"><input type="checkbox" id="acc" name="acceso_concedido" ' . ((bool)$u['acceso_concedido'] ? 'checked' : '') . '><label for="acc">Acceso concedido</label></div><div class="field half"><input type="checkbox" id="emailok" name="email_verificado" ' . (!isset($u['email_verificado']) || (bool)$u['email_verificado'] ? 'checked' : '') . '><label for="emailok">Email confirmado</label></div><div class="field"><label>Observaciones</label><textarea name="observaciones">' . e($u['observaciones']) . '</textarea></div><div class="field"><label>Nueva contraseña</label><input type="password" name="password_nueva"></div></div><ul class="actions"><li><input class="primary" type="submit" value="Guardar"></li><li><a class="button" href="/admin/usuarios">Volver a usuarios</a></li><li><a class="button" href="/admin">Volver al panel</a></li></ul></form></div></section></div>';
     });
 }
 
@@ -1139,8 +1147,8 @@ function render_admin_messages(): void
                     <input type="text" name="q" value="<?= e($busqueda) ?>" placeholder="Buscar">
                     <select name="estado">
                         <option value="" <?= $estadoFiltro === '' ? 'selected' : '' ?>>Todos</option>
-                        <option value="nuevo" <?= $estadoFiltro === 'nuevo' ? 'selected' : '' ?>>No leidos</option>
-                        <option value="leido" <?= $estadoFiltro === 'leido' ? 'selected' : '' ?>>Leidos</option>
+                        <option value="nuevo" <?= $estadoFiltro === 'nuevo' ? 'selected' : '' ?>>No leídos</option>
+                        <option value="leido" <?= $estadoFiltro === 'leido' ? 'selected' : '' ?>>Leídos</option>
                         <option value="respondido" <?= $estadoFiltro === 'respondido' ? 'selected' : '' ?>>Respondidos</option>
                         <option value="importante" <?= $estadoFiltro === 'importante' ? 'selected' : '' ?>>Importantes</option>
                         <option value="urgente" <?= $estadoFiltro === 'urgente' ? 'selected' : '' ?>>Urgentes</option>
@@ -1221,7 +1229,7 @@ function render_admin_messages(): void
 function render_admin_config(): void
 {
     $c = site_config();
-    render_layout('Contacto', 'configuracion', fn() => print_section('Contacto', notices() . admin_back_to_panel() . '<form method="post" action="/admin/configuracion"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><div class="fields"><div class="field"><label>Email de contacto</label><input name="email_contacto" value="' . e($c['email_contacto']) . '"></div><div class="field"><label>Direccion</label><input name="direccion_contacto" value="' . e($c['direccion_contacto']) . '"></div><div class="field"><label>WhatsApp</label><input name="whatsapp_contacto" value="' . e($c['whatsapp_contacto']) . '"></div></div><input class="primary" type="submit" value="Guardar"></form>'));
+    render_layout('Contacto', 'configuracion', fn() => print_section('Contacto', notices() . admin_back_to_panel() . '<form method="post" action="/admin/configuracion"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><div class="fields"><div class="field"><label>Email de contacto</label><input name="email_contacto" value="' . e($c['email_contacto']) . '"></div><div class="field"><label>Dirección</label><input name="direccion_contacto" value="' . e($c['direccion_contacto']) . '"></div><div class="field"><label>WhatsApp</label><input name="whatsapp_contacto" value="' . e($c['whatsapp_contacto']) . '"></div></div><input class="primary" type="submit" value="Guardar"></form>'));
 }
 
 function render_admin_email(): void
@@ -1229,7 +1237,7 @@ function render_admin_email(): void
     $hasBrevo = env_value('BREVO_API_KEY', DEFAULT_BREVO_API_KEY) !== '';
     $from = app_email_from();
     $html = admin_back_to_panel();
-    $html .= '<p class="notice ' . ($hasBrevo ? 'success' : 'maintenance-alert') . '">' . ($hasBrevo ? 'Brevo esta configurado. La web intentara enviar los correos por Brevo.' : 'Brevo no esta configurado todavia. La web usara el metodo antiguo y puede fallar en InfinityFree.') . '</p>';
+    $html .= '<p class="notice ' . ($hasBrevo ? 'success' : 'maintenance-alert') . '">' . ($hasBrevo ? 'Brevo está configurado. La web intentará enviar los correos por Brevo.' : 'Brevo no está configurado todavía. La web usará el metodo antiguo y puede fallar en InfinityFree.') . '</p>';
     $html .= '<div class="status-panel"><article><strong>Remitente</strong>' . e($from) . '</article><article><strong>Metodo</strong>' . ($hasBrevo ? 'Brevo API' : 'PHP mail') . '</article></div>';
     $html .= '<form method="post" action="/admin/email/probar"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><div class="fields"><div class="field"><label>Email para prueba</label><input type="email" name="email_prueba" value="' . e(admin_notification_email()) . '" required></div></div><ul class="actions"><li><input class="primary" type="submit" value="Enviar correo de prueba"></li></ul></form>';
     $html .= '<p>Para activar Brevo, rellena en <code>app/bootstrap.php</code> los valores <code>DEFAULT_BREVO_API_KEY</code> y <code>DEFAULT_MAIL_FROM_EMAIL</code>.</p>';
@@ -1243,7 +1251,7 @@ function render_admin_maintenance(): void
     $html .= '<p>Estado actual: <strong>' . ((bool)$c['mantenimiento_activo'] ? 'Activo' : 'Inactivo') . '</strong></p>';
     $html .= admin_post_button('/admin/mantenimiento/cambiar', (bool)$c['mantenimiento_activo'] ? 'Desactivar' : 'Activar');
     $html .= '<form method="post" action="/admin/mantenimiento/guardar"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><label>Mensaje</label><textarea name="mensaje_mantenimiento">' . e($c['mensaje_mantenimiento']) . '</textarea><br><input class="primary" type="submit" value="Guardar mensaje"></form>';
-    $html .= '<div class="maintenance-preview"><h2>Vista previa</h2><p class="notice">' . e($c['mensaje_mantenimiento']) . '</p><ul class="actions"><li><a class="button primary" href="#">Volver atras</a></li><li><a class="button" href="/index">Ir al inicio</a></li></ul></div>';
+    $html .= '<div class="maintenance-preview"><h2>Vista previa</h2><p class="notice">' . e($c['mensaje_mantenimiento']) . '</p><ul class="actions"><li><a class="button primary" href="#">Volver atrás</a></li><li><a class="button" href="/index">Ir al inicio</a></li></ul></div>';
     render_layout('Mantenimiento', 'mantenimiento-admin', fn() => print_section('Mantenimiento', notices() . $html));
 }
 
@@ -1271,9 +1279,9 @@ function render_admin_copies(): void
 {
     $last = site_config()['ultima_copia_descargada'] ?? null;
     $html = admin_back_to_panel();
-    $html .= '<p>Descarga una copia SQL de usuarios, mensajes, configuracion e historial.</p>';
+    $html .= '<p>Descarga una copia SQL de usuarios, mensajes, configuración e historial.</p>';
     $oldBackup = !$last || strtotime((string)$last) < strtotime('-7 days');
-    $html .= '<p class="notice ' . ($oldBackup ? 'maintenance-alert' : 'success') . '">Ultima copia descargada: <strong>' . e($last ?: 'todavia ninguna') . '</strong>' . ($oldBackup ? '. Conviene descargar una copia nueva.' : '') . '</p>';
+    $html .= '<p class="notice ' . ($oldBackup ? 'maintenance-alert' : 'success') . '">Última copia descargada: <strong>' . e($last ?: 'todavía ninguna') . '</strong>' . ($oldBackup ? '. Conviene descargar una copia nueva.' : '') . '</p>';
     $html .= '<p><a class="button primary" href="/admin/copias/descargar">Descargar copia SQL</a></p>';
     $html .= '<p>Guarda este archivo fuera del hosting. Si algo falla, sera tu forma rapida de recuperar datos.</p>';
     render_layout('Copias', 'copias', fn() => print_section('Copias de seguridad', $html));
@@ -1344,8 +1352,8 @@ function reply_mail_link(array $message, string $template = 'personal'): string
 {
     $subject = 'Respuesta a tu mensaje en ' . APP_NAME;
     $intro = match ($template) {
-        'pendiente' => "Hola " . ($message['nombre'] ?? '') . ",\n\nTu solicitud esta pendiente de revision. Te avisaremos cuando el acceso este aprobado.",
-        'info' => "Hola " . ($message['nombre'] ?? '') . ",\n\nNecesitamos un poco mas de informacion para revisar tu caso. Puedes responder a este correo con los detalles.",
+        'pendiente' => "Hola " . ($message['nombre'] ?? '') . ",\n\nTu solicitud está pendiente de revisión. Te avisaremos cuando el acceso esté aprobado.",
+        'info' => "Hola " . ($message['nombre'] ?? '') . ",\n\nNecesitamos un poco más de información para revisar tu caso. Puedes responder a este correo con los detalles.",
         default => "Hola " . ($message['nombre'] ?? '') . ",\n\n",
     };
     $label = match ($template) {
@@ -1367,7 +1375,7 @@ function message_status_badge(array $message): string
         return '<span class="status approved">Respondido</span>';
     }
     if ((bool)$message['leido']) {
-        return '<span class="status approved">Leido</span>';
+        return '<span class="status approved">Leído</span>';
     }
     return '<span class="status pending">No leido</span>';
 }

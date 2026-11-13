@@ -9,7 +9,7 @@ session_save_path($sessionDir);
 session_start();
 date_default_timezone_set('Europe/Madrid');
 
-const APP_NAME = 'Plan de recuperacion';
+const APP_NAME = 'Plan de recuperación';
 // Claves y datos de conexion: en app/config.php (no se sube a git).
 // En el PC de desarrollo, app/config.local.php (si existe) tiene prioridad:
 // sirve para probar con un MySQL local. No subir config.local.php al servidor.
@@ -111,7 +111,7 @@ SQL);
     $stmt->execute([$adminEmail]);
     if (!$stmt->fetch()) {
         $insert = $pdo->prepare('INSERT INTO usuarios (nombre, apellidos, email, password, acceso_concedido, role, creado_en, email_verificado) VALUES (?, ?, ?, ?, 1, ?, ?, 1)');
-        $insert->execute(['Administrador', 'Plan de recuperacion', $adminEmail, password_hash($adminPass, PASSWORD_DEFAULT), 'ADMIN', madrid_now()]);
+        $insert->execute(['Administrador', 'Plan de recuperación', $adminEmail, password_hash($adminPass, PASSWORD_DEFAULT), 'ADMIN', madrid_now()]);
     }
 }
 
@@ -193,7 +193,7 @@ function check_csrf(): void
 {
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && !hash_equals($_SESSION['csrf'] ?? '', $_POST['_csrf'] ?? '')) {
         http_response_code(419);
-        exit('Sesion caducada. Vuelve atras e intentalo de nuevo.');
+        exit('Sesión caducada. Vuelve atrás e inténtalo de nuevo.');
     }
 }
 
@@ -368,9 +368,10 @@ function valid_email(string $email): bool
 function page_catalog(): array
 {
     return [
-        ['tipo' => 'Publica', 'titulo' => 'Inicio', 'descripcion' => 'Pagina principal de la web.', 'url' => '/index', 'texto' => 'Plan de recuperacion fases recursos consejos proceso paso a paso'],
-        ['tipo' => 'Publica', 'titulo' => 'Presentacion', 'descripcion' => 'Informacion de presentacion.', 'url' => '/presentacion', 'texto' => 'Presentacion del proyecto y acompanamiento'],
-        ['tipo' => 'Fases', 'titulo' => 'Fases', 'descripcion' => 'Resumen de todas las fases.', 'url' => '/fases', 'texto' => 'Fases recuperacion semana ejercicios organizados'],
+        ['tipo' => 'Pública', 'titulo' => 'Inicio', 'descripcion' => 'Página principal de la web.', 'url' => '/index', 'texto' => 'Plan de recuperación fases recursos consejos proceso paso a paso'],
+        ['tipo' => 'Pública', 'titulo' => 'Presentación', 'descripcion' => 'Qué es la guía y preguntas frecuentes.', 'url' => '/presentacion', 'texto' => 'Presentacion preguntas frecuentes faq acceso cuenta aprobacion'],
+        ['tipo' => 'Pública', 'titulo' => 'Contacto', 'descripcion' => 'Escríbenos si tienes dudas.', 'url' => '/contacto', 'texto' => 'Contacto mensaje email whatsapp dudas'],
+        ['tipo' => 'Fases', 'titulo' => 'Fases', 'descripcion' => 'Resumen de todas las fases.', 'url' => '/fases', 'texto' => 'Fases recuperación semana ejercicios organizados'],
         ['tipo' => 'Fases', 'titulo' => 'Fase 0', 'descripcion' => 'Pre-operatorio (Semanas -2 a 0).', 'url' => '/fase0', 'texto' => 'Fase 0 Pre-operatorio Semanas -2 a 0 videos ejercicios'],
         ['tipo' => 'Fases', 'titulo' => 'Fase 1', 'descripcion' => 'Post-operatorio (Semanas 0 a 6).', 'url' => '/fase1', 'texto' => 'Fase 1 Post-operatorio Semanas 0 a 6 videos ejercicios'],
         ['tipo' => 'Fases', 'titulo' => 'Fase 2', 'descripcion' => 'Post-operatorio (Semanas 6 a 8).', 'url' => '/fase2', 'texto' => 'Fase 2 Post-operatorio Semanas 6 a 8 videos ejercicios'],
@@ -381,7 +382,7 @@ function page_catalog(): array
         ['tipo' => 'Fases', 'titulo' => 'Fase 7', 'descripcion' => 'Return to train (Semanas 32 a 36).', 'url' => '/fase7', 'texto' => 'Fase 7 Return to train Semanas 32 a 36 videos ejercicios'],
         ['tipo' => 'Fases', 'titulo' => 'Fase 8', 'descripcion' => 'Return to play (Semanas 36 a 40).', 'url' => '/fase8', 'texto' => 'Fase 8 Return to play Semanas 36 a 40 videos ejercicios'],
         ['tipo' => 'Fases', 'titulo' => 'Fase 9', 'descripcion' => 'Return to complete (Semana 40 en adelante).', 'url' => '/fase9', 'texto' => 'Fase 9 Return to complete Semana 40 en adelante videos ejercicios'],
-        ['tipo' => 'Recursos', 'titulo' => 'Recursos', 'descripcion' => 'Videos, PDFs, enlaces e imagenes.', 'url' => '/recursos', 'texto' => 'Recursos video pdf documento imagen apoyo'],
+        ['tipo' => 'Recursos', 'titulo' => 'Recursos', 'descripcion' => 'Vídeos, PDFs, enlaces e imágenes.', 'url' => '/recursos', 'texto' => 'Recursos video pdf documento imagen apoyo'],
         ['tipo' => 'Consejos', 'titulo' => 'Consejos', 'descripcion' => 'Consejos sobre ejercicios.', 'url' => '/consejos', 'texto' => 'Consejos ejercicios ayuda seguridad constancia'],
     ];
 }

@@ -19,6 +19,43 @@
         });
     }
 
+    // Ejercicios hechos (se guardan en este navegador) -------------------------
+    var DONE_KEY = 'lca-ejercicios-hechos';
+    var store = (function () {
+        try {
+            localStorage.setItem(DONE_KEY + '-test', '1');
+            localStorage.removeItem(DONE_KEY + '-test');
+        } catch (e) { return null; }
+        return {
+            all: function () {
+                try { return JSON.parse(localStorage.getItem(DONE_KEY) || '[]') || []; } catch (e) { return []; }
+            },
+            has: function (id) { return this.all().indexOf(id) !== -1; },
+            set: function (id, on) {
+                var list = this.all().filter(function (x) { return x !== id; });
+                if (on) list.push(id);
+                try { localStorage.setItem(DONE_KEY, JSON.stringify(list)); } catch (e) {}
+            },
+            clear: function (ids) {
+                var list = this.all().filter(function (x) { return ids.indexOf(x) === -1; });
+                try { localStorage.setItem(DONE_KEY, JSON.stringify(list)); } catch (e) {}
+            }
+        };
+    })();
+
+    // Progreso en la lista de fases
+    if (store) {
+        Array.prototype.forEach.call(document.querySelectorAll('.timeline-item[data-video-ids]'), function (a) {
+            var ids = a.getAttribute('data-video-ids').split(',').filter(Boolean);
+            if (!ids.length) return;
+            var done = ids.filter(function (id) { return store.has(id); }).length;
+            if (!done) return;
+            var count = a.querySelector('.timeline-count');
+            count.textContent = done === ids.length ? 'Completada' : done + ' de ' + ids.length + ' hechos';
+            a.classList.add(done === ids.length ? 'is-complete' : 'in-progress');
+        });
+    }
+
     // Visor de ejercicios ------------------------------------------------------
     var player = document.querySelector('[data-player]');
     var dataEl = document.getElementById('phase-videos-data');
@@ -37,7 +74,43 @@
     var nextBtn = player.querySelector('[data-ex-next]');
     var items = Array.prototype.slice.call(player.querySelectorAll('.playlist button[data-index]'));
     var filter = player.querySelector('.playlist-filter input');
+    var doneBtn = player.querySelector('[data-ex-done]');
+    var progressText = player.querySelector('[data-progress]');
+    var progressBar = player.querySelector('[data-progress-bar]');
+    var resetBox = player.querySelector('[data-progress-reset]');
     var current = 0;
+    var ids = videos.map(function (v) { return v.id; });
+
+    function renderProgress() {
+        if (!store) return;
+        var done = 0;
+        items.forEach(function (b, i) {
+            var isDone = store.has(videos[i].id);
+            b.classList.toggle('is-done', isDone);
+            if (isDone) done++;
+        });
+        progressText.textContent = done + ' de ' + videos.length + ' hechos';
+        progressBar.hidden = false;
+        progressBar.firstElementChild.style.width = Math.round(done / videos.length * 100) + '%';
+        resetBox.hidden = done === 0;
+        var on = store.has(videos[current].id);
+        doneBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        doneBtn.lastElementChild.textContent = on ? 'Hecho' : 'Marcar como hecho';
+    }
+
+    if (store && doneBtn) {
+        doneBtn.hidden = false;
+        doneBtn.addEventListener('click', function () {
+            store.set(videos[current].id, !store.has(videos[current].id));
+            renderProgress();
+        });
+        resetBox.querySelector('button').addEventListener('click', function () {
+            if (window.confirm('¿Desmarcar todos los ejercicios de esta fase?')) {
+                store.clear(ids);
+                renderProgress();
+            }
+        });
+    }
 
     var FIELDS = [
         ['objetivo', 'Objetivo', ''],
@@ -98,6 +171,7 @@
         if (opts.updateHash !== false && history.replaceState) {
             history.replaceState(null, '', '#ejercicio-' + (current + 1));
         }
+        renderProgress();
     }
 
     items.forEach(function (b) {

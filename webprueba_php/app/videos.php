@@ -1,5 +1,12 @@
 <?php
-// Datos de las fases y de los vídeos de ejercicios.
+// Datos de la guia: fases, videos de ejercicios y recursos (documentos).
+//
+// FASES: en 'criterios' puedes poner las condiciones para pasar a la siguiente
+// fase, una por linea. Ejemplo:
+//   'criterios' => ['Extension completa de rodilla', 'Sin derrame', 'Marcha sin cojera'],
+// Si la lista esta vacia, no se muestra.
+//
+// VIDEOS:
 //
 // Para cada video puedes rellenar:
 //   'objetivo'     => para que sirve el ejercicio
@@ -10,16 +17,16 @@
 
 return [
     'fases' => [
-        0 => ['etapa' => 'Pre-operatorio', 'semanas' => 'Semanas -2 a 0', 'descripcion' => 'Preparación antes de la cirugía.'],
-        1 => ['etapa' => 'Post-operatorio', 'semanas' => 'Semanas 0 a 6', 'descripcion' => 'Primeras semanas tras la cirugía: movilidad, extensión y activación muscular.'],
-        2 => ['etapa' => 'Post-operatorio', 'semanas' => 'Semanas 6 a 8', 'descripcion' => 'Consolidación de la extensión y trabajo de fuerza y control.'],
-        3 => ['etapa' => 'Post-operatorio', 'semanas' => 'Semanas 8 a 12', 'descripcion' => 'Progresión de fuerza y control del movimiento.'],
-        4 => ['etapa' => 'Post-operatorio', 'semanas' => 'Semanas 12 a 20', 'descripcion' => 'Fuerza progresiva y ejercicios funcionales.'],
-        5 => ['etapa' => 'Post-operatorio', 'semanas' => 'Semanas 20 a 24', 'descripcion' => 'Aumento progresivo de carga.'],
-        6 => ['etapa' => 'Post-operatorio', 'semanas' => 'Semanas 24 a 32', 'descripcion' => 'Preparación para la vuelta al entrenamiento.'],
-        7 => ['etapa' => 'Return to train', 'semanas' => 'Semanas 32 a 36', 'descripcion' => 'Vuelta progresiva al entrenamiento.'],
-        8 => ['etapa' => 'Return to play', 'semanas' => 'Semanas 36 a 40', 'descripcion' => 'Vuelta a la competición.'],
-        9 => ['etapa' => 'Return to complete', 'semanas' => 'Semana 40 en adelante', 'descripcion' => 'Vuelta completa a la actividad.'],
+        0 => ['etapa' => 'Pre-operatorio', 'semanas' => 'Semanas -2 a 0', 'descripcion' => 'Preparación antes de la cirugía.', 'criterios' => []],
+        1 => ['etapa' => 'Post-operatorio', 'semanas' => 'Semanas 0 a 6', 'descripcion' => 'Primeras semanas tras la cirugía: movilidad, extensión y activación muscular.', 'criterios' => []],
+        2 => ['etapa' => 'Post-operatorio', 'semanas' => 'Semanas 6 a 8', 'descripcion' => 'Consolidación de la extensión y trabajo de fuerza y control.', 'criterios' => []],
+        3 => ['etapa' => 'Post-operatorio', 'semanas' => 'Semanas 8 a 12', 'descripcion' => 'Progresión de fuerza y control del movimiento.', 'criterios' => []],
+        4 => ['etapa' => 'Post-operatorio', 'semanas' => 'Semanas 12 a 20', 'descripcion' => 'Fuerza progresiva y ejercicios funcionales.', 'criterios' => []],
+        5 => ['etapa' => 'Post-operatorio', 'semanas' => 'Semanas 20 a 24', 'descripcion' => 'Aumento progresivo de carga.', 'criterios' => []],
+        6 => ['etapa' => 'Post-operatorio', 'semanas' => 'Semanas 24 a 32', 'descripcion' => 'Preparación para la vuelta al entrenamiento.', 'criterios' => []],
+        7 => ['etapa' => 'Return to train', 'semanas' => 'Semanas 32 a 36', 'descripcion' => 'Vuelta progresiva al entrenamiento.', 'criterios' => []],
+        8 => ['etapa' => 'Return to play', 'semanas' => 'Semanas 36 a 40', 'descripcion' => 'Vuelta a la competición.', 'criterios' => []],
+        9 => ['etapa' => 'Return to complete', 'semanas' => 'Semana 40 en adelante', 'descripcion' => 'Vuelta completa a la actividad.', 'criterios' => []],
     ],
 
     'videos' => [
@@ -141,5 +148,12 @@ return [
         ['n' => 116, 'fase' => null, 'id' => 'buPbgLWagOI', 'titulo' => 'RetroWalk Granjero', 'objetivo' => '', 'series' => '', 'precauciones' => ''],
         ['n' => 117, 'fase' => null, 'id' => 'Gaqmnf4RRUA', 'titulo' => 'Sentadilla Hexagonal', 'objetivo' => '', 'series' => '', 'precauciones' => ''],
         ['n' => 118, 'fase' => null, 'id' => 's5ldU5_4-Ps', 'titulo' => 'Aceleración Isquio', 'objetivo' => '', 'series' => '', 'precauciones' => ''],
+    ],
+
+    // RECURSOS: documentos o enlaces de la pagina Recursos. Sube los PDF a DocRecursos/.
+    // Ejemplo:
+    //   ['titulo' => 'Protocolo del hospital', 'url' => '/DocRecursos/protocolo.pdf', 'descripcion' => 'Pautas tras la cirugia'],
+    // Si la lista esta vacia, Recursos no aparece en el menu.
+    'recursos' => [
     ],
 ];
