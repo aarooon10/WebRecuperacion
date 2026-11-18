@@ -43,18 +43,21 @@
         };
     })();
 
-    // Progreso en la lista de fases
+    // Progreso en la lista de fases y en el mapa de la portada
     if (store) {
-        Array.prototype.forEach.call(document.querySelectorAll('.timeline-item[data-video-ids]'), function (a) {
+        Array.prototype.forEach.call(document.querySelectorAll('.timeline-item[data-video-ids], .route-step[data-video-ids]'), function (a) {
             var ids = a.getAttribute('data-video-ids').split(',').filter(Boolean);
             if (!ids.length) return;
             var done = ids.filter(function (id) { return store.has(id); }).length;
             if (!done) return;
-            var count = a.querySelector('.timeline-count');
-            count.textContent = done === ids.length ? 'Completada' : done + ' de ' + ids.length + ' hechos';
+            var text = done === ids.length ? 'Completada' : done + ' de ' + ids.length + ' hechos';
+            var count = a.querySelector('.timeline-count, .route-status');
+            if (count) count.textContent = text;
             a.classList.add(done === ids.length ? 'is-complete' : 'in-progress');
         });
     }
+
+    var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     // Visor de ejercicios ------------------------------------------------------
     var player = document.querySelector('[data-player]');
@@ -65,6 +68,8 @@
     try { videos = JSON.parse(dataEl.textContent); } catch (e) { return; }
     if (!videos.length) return;
 
+    var stage = player.querySelector('.player-stage');
+    var picker = player.querySelector('[data-ex-select]');
     var iframe = player.querySelector('.player-video iframe');
     var titleEl = player.querySelector('[data-ex-title]');
     var counterEl = player.querySelector('[data-ex-counter]');
@@ -87,6 +92,9 @@
         items.forEach(function (b, i) {
             var isDone = store.has(videos[i].id);
             b.classList.toggle('is-done', isDone);
+            if (picker && picker.options[i]) {
+                picker.options[i].textContent = (i + 1) + '. ' + videos[i].titulo + (isDone ? ' · hecho' : '');
+            }
             if (isDone) done++;
         });
         progressText.textContent = done + ' de ' + videos.length + ' hechos';
@@ -150,16 +158,23 @@
 
     function show(index, opts) {
         opts = opts || {};
-        current = (index + videos.length) % videos.length;
+        // Sin dar la vuelta: en el primero no hay "Anterior" y en el ultimo no hay "Siguiente"
+        current = Math.max(0, Math.min(videos.length - 1, index));
         var v = videos[current];
+        if (stage) stage.classList.toggle('is-horizontal', !!v.horizontal);
+        if (picker) picker.value = String(current);
         iframe.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(v.id) + (opts.autoplay ? '?autoplay=1' : '');
         iframe.title = v.titulo;
         titleEl.textContent = v.titulo;
         counterEl.textContent = 'Ejercicio ' + (current + 1) + ' de ' + videos.length;
         factsEl.innerHTML = factsHtml(v);
         if (ytLink) ytLink.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(v.id);
-        prevBtn.disabled = videos.length < 2;
-        nextBtn.disabled = videos.length < 2;
+        var focused = document.activeElement;
+        prevBtn.disabled = current === 0;
+        nextBtn.disabled = current === videos.length - 1;
+        // Si el boton pulsado se desactiva, el foco pasa al otro para no perderse
+        if (focused === prevBtn && prevBtn.disabled && !nextBtn.disabled) nextBtn.focus();
+        if (focused === nextBtn && nextBtn.disabled && !prevBtn.disabled) prevBtn.focus();
         items.forEach(function (b, i) {
             if (i === current) {
                 b.setAttribute('aria-current', 'true');
@@ -178,10 +193,15 @@
         b.addEventListener('click', function () {
             show(parseInt(b.getAttribute('data-index'), 10), { autoplay: true, scrollList: false });
             if (window.matchMedia('(max-width: 960px)').matches) {
-                player.querySelector('.player-video').scrollIntoView({ behavior: 'smooth', block: 'start' });
+                player.querySelector('.player-video').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
             }
         });
     });
+    if (picker) {
+        picker.addEventListener('change', function () {
+            show(parseInt(picker.value, 10), { autoplay: true });
+        });
+    }
     prevBtn.addEventListener('click', function () { show(current - 1, { autoplay: true }); });
     nextBtn.addEventListener('click', function () { show(current + 1, { autoplay: true }); });
 

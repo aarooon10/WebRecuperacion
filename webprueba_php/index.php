@@ -45,6 +45,10 @@ function match_route(string $path): void
     }
     if (isset($private[$path])) {
         require_approved_user();
+        if ($path === '/recursos' && !recovery_data()['recursos']) {
+            // Sin documentos la pagina no aparece en el menu: no se deja una pagina vacia
+            redirect_to('/fases');
+        }
         render_page($private[$path]);
         return;
     }
@@ -497,8 +501,9 @@ function render_layout(string $title, string $current, callable $content): void
 <head>
     <title><?= e($title) ?> - <?= APP_NAME ?></title>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#0f766e" />
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/assets/css/fontawesome-all.min.css" />
     <link rel="stylesheet" href="<?= asset_url('/assets/css/app.css') ?>" />
 </head>
@@ -649,22 +654,18 @@ function tips_page(): void
 function resources_page(): void
 {
     $recursos = recovery_data()['recursos'];
-    $html = '<p>Documentos y material de apoyo para consultar durante el proceso.</p>';
-    if (!$recursos) {
-        $html .= '<div class="phase-empty"><p>Todavía no hay documentos.</p><a class="button" href="/fases">Ver las fases</a></div>';
-    } else {
-        $html .= '<ul class="resource-list">';
-        foreach ($recursos as $r) {
-            $url = (string)($r['url'] ?? '');
-            $isPdf = str_ends_with(strtolower($url), '.pdf');
-            $html .= '<li><a href="' . e($url) . '" target="_blank" rel="noopener">'
-                . '<span class="icon-dot" aria-hidden="true"><i class="' . ($isPdf ? 'far fa-file-pdf' : 'fas fa-link') . '"></i></span>'
-                . '<span><strong>' . e($r['titulo'] ?? $url) . '</strong>'
-                . (!empty($r['descripcion']) ? '<small>' . e($r['descripcion']) . '</small>' : '')
-                . '</span></a></li>';
-        }
-        $html .= '</ul>';
+    // Sin documentos, match_route redirige a /fases antes de llegar aqui
+    $html = '<p class="lead">Documentos y material de apoyo para consultar durante el proceso.</p><ul class="resource-list">';
+    foreach ($recursos as $r) {
+        $url = (string)($r['url'] ?? '');
+        $isPdf = str_ends_with(strtolower($url), '.pdf');
+        $html .= '<li><a href="' . e($url) . '" target="_blank" rel="noopener">'
+            . '<span class="icon-dot" aria-hidden="true"><i class="' . ($isPdf ? 'far fa-file-pdf' : 'fas fa-link') . '"></i></span>'
+            . '<span><strong>' . e($r['titulo'] ?? $url) . '</strong>'
+            . (!empty($r['descripcion']) ? '<small>' . e($r['descripcion']) . '</small>' : '')
+            . '</span></a></li>';
     }
+    $html .= '</ul>';
     print_section('Recursos', $html);
 }
 
@@ -680,19 +681,10 @@ function home_page(): void
     $videoText = $withSheet >= $totalVideos / 2
         ? $totalVideos . ' vídeos con objetivo, series y precauciones.'
         : $totalVideos . ' vídeos de ejercicios, ordenados por fase.';
-    $cards = [
-        ['fa-route', 'Fases', '/fases', '10 etapas con sus semanas aproximadas y objetivos.'],
-        ['fa-play', 'Ejercicios en vídeo', '/fases', $videoText],
-        ['fa-lightbulb', 'Consejos', '/consejos', 'Pautas para progresar sin forzar.'],
-    ];
-    if ($data['recursos']) {
-        $cards[] = ['fa-folder-open', 'Recursos', '/recursos', 'Documentos y material de apoyo.'];
-    }
     ?><div id="main"><div class="inner">
     <section class="hero">
-        <span class="eyebrow">Ligamento cruzado anterior</span>
         <h1>Tu recuperación, fase a fase</h1>
-        <p class="lead">Una guía ordenada desde el pre-operatorio hasta la vuelta completa a la actividad: qué toca en cada etapa y los vídeos de cada ejercicio con su explicación.</p>
+        <p class="lead">Una guía ordenada para la recuperación del ligamento cruzado anterior, desde el pre-operatorio hasta la vuelta completa a la actividad: qué toca en cada etapa y los vídeos de cada ejercicio con su explicación.</p>
         <ul class="actions">
             <?php if ($approved): ?>
                 <li><a class="button primary" href="/fases">Ver las fases</a></li>
@@ -710,17 +702,32 @@ function home_page(): void
         <?php endif; ?>
     </section>
 
-    <section>
-        <header class="major"><h2>Cómo está organizada</h2></header>
-        <div class="link-cards">
-            <?php foreach ($cards as [$icon, $title, $href, $text]): ?>
-                <a class="link-card" href="<?= e($approved ? $href : '/presentacion') ?>">
-                    <span class="icon-dot" aria-hidden="true"><i class="fas <?= e($icon) ?>"></i></span>
-                    <h3><?= e($title) ?></h3>
-                    <p><?= e($text) ?></p>
-                </a>
-            <?php endforeach; ?>
+    <section class="route" aria-labelledby="route-title">
+        <div class="route-head">
+            <h2 id="route-title">El camino, en <?= count($data['fases']) ?> fases</h2>
+            <p class="muted"><?= e($videoText) ?> Las semanas son orientativas.</p>
         </div>
+        <ol class="route-map">
+            <?php foreach ($data['fases'] as $n => $f):
+                $phaseVideos = phase_videos((int)$n);
+                $count = count($phaseVideos);
+                $tag = $approved ? 'a' : 'div';
+                $attrs = $approved ? ' href="/fase' . (int)$n . '" data-video-ids="' . e(implode(',', array_column($phaseVideos, 'id'))) . '"' : ''; ?>
+                <li><<?= $tag ?> class="route-step<?= $count ? ' has-videos' : '' ?>"<?= $attrs ?>>
+                    <span class="route-num"><?= (int)$n ?></span>
+                    <span class="route-text"><strong><?= str_replace('-', "\u{2011}", e($f['etapa'])) ?></strong><span class="route-weeks"><?= e($f['semanas']) ?></span>
+                    <span class="route-status"><?= $count ? $count . ' ' . ($count === 1 ? 'vídeo' : 'vídeos') : 'Próximamente' ?></span></span>
+                </<?= $tag ?>></li>
+            <?php endforeach; ?>
+        </ol>
+        <p class="route-more">
+            <?php if ($approved): ?>
+                <a href="/consejos">Consejos para progresar sin forzar <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                <?php if ($data['recursos']): ?><a href="/recursos">Documentos y recursos <i class="fas fa-arrow-right" aria-hidden="true"></i></a><?php endif; ?>
+            <?php else: ?>
+                <a href="/presentacion">Cómo funciona el acceso <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+            <?php endif; ?>
+        </p>
     </section>
     </div></div><?php
 }
@@ -793,30 +800,55 @@ function phase_page(string $page): void
     echo '<div class="phase-head"><div class="breadcrumb"><a href="/fases">Fases</a> / Fase ' . $n . '</div>'
         . '<h1>Fase ' . $n . ' · ' . e($fase['etapa']) . '</h1>'
         . '<div class="phase-meta"><span class="chip"><i class="far fa-calendar" aria-hidden="true"></i>' . e($fase['semanas']) . '</span>'
-        . '<span class="chip' . ($videos ? ' accent' : '') . '"><i class="fas fa-play" aria-hidden="true"></i>' . count($videos) . ' ' . (count($videos) === 1 ? 'ejercicio' : 'ejercicios') . '</span></div>'
-        . '<p class="lead">' . e($fase['descripcion']) . '</p>'
-        . '<p class="safety-note"><i class="fas fa-info-circle" aria-hidden="true"></i> Esta guía no sustituye a tu fisioterapeuta. Si aparece dolor fuerte, inflamación o bloqueo, para y consúltalo.</p></div>';
+        . '<span class="chip' . ($videos ? ' accent' : '') . '"><i class="fas fa-play" aria-hidden="true"></i>' . ($videos ? count($videos) . ' ' . (count($videos) === 1 ? 'ejercicio' : 'ejercicios') : 'Sin vídeos todavía') . '</span></div>'
+        . '<p class="lead">' . e($fase['descripcion']) . '</p></div>';
+
+    $safetyNote = '<p class="safety-note"><i class="fas fa-info-circle" aria-hidden="true"></i><span>Esta guía no sustituye a tu fisioterapeuta. Si aparece dolor fuerte, inflamación o bloqueo, para y consúltalo.</span></p>';
 
     if (!$first) {
-        echo '<div class="phase-empty"><p>Todavía no hay ejercicios en esta fase.</p><a class="button" href="/fases">Ver todas las fases</a></div>';
+        // Fase sin videos: se propone repasar la fase anterior que si tenga (o la siguiente si no hay)
+        $other = null;
+        for ($i = $n - 1; $i >= 0 && $other === null; $i--) {
+            if (phase_videos($i)) $other = $i;
+        }
+        for ($i = $n + 1; isset($fases[$i]) && $other === null; $i++) {
+            if (phase_videos($i)) $other = $i;
+        }
+        echo '<div class="phase-empty"><span class="icon-dot" aria-hidden="true"><i class="fas fa-video"></i></span>'
+            . '<h2>Los vídeos de esta fase aún no están publicados</h2>'
+            . '<p>Sigue las pautas de tu fisioterapeuta. Mientras tanto, puedes repasar los consejos generales.</p>'
+            . '<ul class="actions">';
+        if ($other !== null) {
+            echo '<li><a class="button primary" href="/fase' . $other . '">' . ($other < $n ? 'Repasar la fase ' : 'Ir a la fase ') . $other . '</a></li>';
+        }
+        echo '<li><a class="button" href="/consejos">Ver consejos</a></li></ul>' . $safetyNote . '</div>';
     } else {
         $json = json_encode(array_map(fn($v) => [
             'n' => $v['n'], 'id' => $v['id'], 'titulo' => $v['titulo'],
             'objetivo' => $v['objetivo'] ?? '', 'series' => $v['series'] ?? '', 'precauciones' => $v['precauciones'] ?? '',
+            'horizontal' => ($v['formato'] ?? '') === 'horizontal',
         ], $videos), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
+        $firstHorizontal = ($first['formato'] ?? '') === 'horizontal';
 
         echo '<div class="player" data-player>';
         echo '<div class="player-main">'
+            . '<div class="exercise-picker"><label for="ex-select">Ejercicio</label><select id="ex-select" data-ex-select>';
+        foreach ($videos as $i => $v) {
+            echo '<option value="' . $i . '">' . ($i + 1) . '. ' . e($v['titulo']) . '</option>';
+        }
+        echo '</select></div>'
+            . '<div class="player-stage' . ($firstHorizontal ? ' is-horizontal' : '') . '">'
             . '<div class="player-video"><iframe src="https://www.youtube-nocookie.com/embed/' . e($first['id']) . '" title="' . e($first['titulo']) . '" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen loading="lazy"></iframe></div>'
             . '<div class="exercise">'
             . '<div class="exercise-top"><span class="exercise-counter" data-ex-counter>Ejercicio 1 de ' . count($videos) . '</span>'
             . '<button type="button" class="done-toggle" data-ex-done aria-pressed="false" hidden><i class="fas fa-check" aria-hidden="true"></i><span>Marcar como hecho</span></button></div>'
             . '<h2 data-ex-title>' . e($first['titulo']) . '</h2>'
             . '<div data-ex-facts>' . exercise_facts_html($first) . '</div>'
-            . '<div class="exercise-nav"><button type="button" class="button" data-ex-prev>&larr; Anterior</button>'
-            . '<a class="yt-link" data-ex-youtube href="https://www.youtube.com/watch?v=' . e($first['id']) . '" target="_blank" rel="noopener">Abrir en YouTube</a>'
-            . '<button type="button" class="button primary" data-ex-next>Siguiente &rarr;</button></div>'
-            . '</div></div>';
+            . '<div class="exercise-nav"><button type="button" class="button" data-ex-prev disabled><i class="fas fa-arrow-left" aria-hidden="true"></i>Anterior</button>'
+            . '<button type="button" class="button primary" data-ex-next' . (count($videos) < 2 ? ' disabled' : '') . '>Siguiente<i class="fas fa-arrow-right" aria-hidden="true"></i></button>'
+            . '<a class="yt-link" data-ex-youtube href="https://www.youtube.com/watch?v=' . e($first['id']) . '" target="_blank" rel="noopener"><i class="fab fa-youtube" aria-hidden="true"></i>Abrir en YouTube</a></div>'
+            . $safetyNote
+            . '</div></div></div>';
 
         echo '<aside class="playlist" aria-label="Ejercicios de la fase"><div class="playlist-head"><strong>Ejercicios</strong><span data-progress>' . count($videos) . '</span></div>'
             . '<div class="playlist-progress" data-progress-bar hidden><span></span></div>';
@@ -844,8 +876,9 @@ function phase_page(string $page): void
         echo '</ul></section>';
     }
     echo '<nav class="phase-pager" aria-label="Otras fases">';
-    if ($prev !== null) echo '<a class="prev" href="/fase' . $prev . '"><small class="muted">&larr; Fase anterior</small><strong>Fase ' . $prev . ' · ' . e($fases[$prev]['etapa']) . '</strong></a>';
-    if ($next !== null) echo '<a class="next" href="/fase' . $next . '"><small class="muted">Fase siguiente &rarr;</small><strong>Fase ' . $next . ' · ' . e($fases[$next]['etapa']) . '</strong></a>';
+    // Las fases 1 a 6 comparten nombre: las semanas son lo que las distingue
+    if ($prev !== null) echo '<a class="prev" href="/fase' . $prev . '"><small class="muted"><i class="fas fa-arrow-left" aria-hidden="true"></i> Fase anterior</small><strong>Fase ' . $prev . ' · ' . e($fases[$prev]['etapa']) . '</strong><span class="pager-weeks">' . e($fases[$prev]['semanas']) . '</span></a>';
+    if ($next !== null) echo '<a class="next" href="/fase' . $next . '"><small class="muted">Fase siguiente <i class="fas fa-arrow-right" aria-hidden="true"></i></small><strong>Fase ' . $next . ' · ' . e($fases[$next]['etapa']) . '</strong><span class="pager-weeks">' . e($fases[$next]['semanas']) . '</span></a>';
     echo '</nav></div></section></div>';
 }
 

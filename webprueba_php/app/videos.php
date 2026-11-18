@@ -14,6 +14,7 @@
 //   'precauciones' => que vigilar o cuando parar
 // Los campos vacios no se muestran en la web.
 // 'fase' => numero de fase (0-9), o null si el video aun no esta asignado.
+// 'formato' => 'horizontal' solo para videos normales de YouTube (los Shorts son verticales y es lo habitual).
 
 return [
     'fases' => [
@@ -24,9 +25,9 @@ return [
         4 => ['etapa' => 'Post-operatorio', 'semanas' => 'Semanas 12 a 20', 'descripcion' => 'Fuerza progresiva y ejercicios funcionales.', 'criterios' => []],
         5 => ['etapa' => 'Post-operatorio', 'semanas' => 'Semanas 20 a 24', 'descripcion' => 'Aumento progresivo de carga.', 'criterios' => []],
         6 => ['etapa' => 'Post-operatorio', 'semanas' => 'Semanas 24 a 32', 'descripcion' => 'Preparación para la vuelta al entrenamiento.', 'criterios' => []],
-        7 => ['etapa' => 'Return to train', 'semanas' => 'Semanas 32 a 36', 'descripcion' => 'Vuelta progresiva al entrenamiento.', 'criterios' => []],
-        8 => ['etapa' => 'Return to play', 'semanas' => 'Semanas 36 a 40', 'descripcion' => 'Vuelta a la competición.', 'criterios' => []],
-        9 => ['etapa' => 'Return to complete', 'semanas' => 'Semana 40 en adelante', 'descripcion' => 'Vuelta completa a la actividad.', 'criterios' => []],
+        7 => ['etapa' => 'Vuelta al entrenamiento', 'semanas' => 'Semanas 32 a 36', 'descripcion' => 'Vuelta progresiva al entrenamiento.', 'criterios' => []],
+        8 => ['etapa' => 'Vuelta a la competición', 'semanas' => 'Semanas 36 a 40', 'descripcion' => 'Vuelta a la competición.', 'criterios' => []],
+        9 => ['etapa' => 'Vuelta completa', 'semanas' => 'Semana 40 en adelante', 'descripcion' => 'Vuelta completa a la actividad.', 'criterios' => []],
     ],
 
     'videos' => [
@@ -37,7 +38,7 @@ return [
         ['n' => 5, 'fase' => 1, 'id' => 'xrOH5adolxM', 'titulo' => 'Estimulación cuadriceps EENM con Tens', 'objetivo' => '', 'series' => '', 'precauciones' => ''],
         ['n' => 6, 'fase' => 1, 'id' => 'X-o4ibNaSR4', 'titulo' => 'Activación Isquio isométrico', 'objetivo' => '', 'series' => '', 'precauciones' => ''],
         ['n' => 7, 'fase' => 1, 'id' => 'aI2N_gDYIG0', 'titulo' => 'Flexión asistida (toalla o goma)', 'objetivo' => '', 'series' => '', 'precauciones' => ''],
-        ['n' => 8, 'fase' => 1, 'id' => '6J9tNDrhZyc', 'titulo' => 'Activación de glúteo y Abducción', 'objetivo' => '', 'series' => '', 'precauciones' => ''],
+        ['n' => 8, 'fase' => 1, 'id' => '6J9tNDrhZyc', 'formato' => 'horizontal', 'titulo' => 'Activación de glúteo y Abducción', 'objetivo' => '', 'series' => '', 'precauciones' => ''],
         ['n' => 9, 'fase' => 1, 'id' => 'Vd-wp7Qji-E', 'titulo' => 'Activación Cuadriceps + extensión en prono', 'objetivo' => '', 'series' => '', 'precauciones' => ''],
         ['n' => 10, 'fase' => 1, 'id' => '4zftBg-v5DI', 'titulo' => 'Extensión asistida con goma', 'objetivo' => '', 'series' => '', 'precauciones' => ''],
         ['n' => 11, 'fase' => 1, 'id' => '7CSY9kbimN4', 'titulo' => 'Activación de cuadriceps + extensión', 'objetivo' => '', 'series' => '', 'precauciones' => ''],
