@@ -2,7 +2,7 @@ Plan de recuperación — Aplicación web en PHP
 
 - **Web en vivo:** https://web-recuperacion.infinityfree.me/index
 
-Aplicación web para seguir un plan de recuperación por fases: cada usuario registrado accede a un visor de ejercicios en vídeo organizados en fases (0–9),
+Aplicación web para seguir un plan de recuperación por fases: cualquier visitante accede, sin registrarse, a un visor de ejercicios en vídeo organizados en fases (0–9),
 con la ficha de cada ejercicio (objetivo, series y precauciones), los criterios para pasar de fase y su progreso.
 
 Estado: en desarrollo 
