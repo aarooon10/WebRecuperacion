@@ -58,6 +58,10 @@ webprueba_php/
 ├── assets/              # CSS, JS e imágenes
 ├── DocRecursos/         # Documentos descargables
 └── storage/sessions/    # Sesiones de PHP
+Despliegue automático
+
+Cada cambio que entra en la rama main se sube solo a InfinityFree por FTP (.github/workflows/desplegar.yml). Hace falta crear una vez los secretos FTP_SERVER, FTP_USERNAME y FTP_PASSWORD en Settings > Secrets and variables > Actions.
+
 Instalación en local
 Requisitos: PHP 8.1+ con la extensión pdo_mysql y un servidor MySQL.
 Copia app/config.example.php como app/config.php y rellena los datos de MySQL, el administrador inicial y el email.
