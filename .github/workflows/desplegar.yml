@@ -1,0 +1,56 @@
+# Sube la web a InfinityFree por FTP cada vez que cambia la rama main.
+#
+# Configuracion (una sola vez), en GitHub: Settings > Secrets and variables > Actions >
+# New repository secret, crea estos tres:
+#   FTP_SERVER    -> el "FTP Hostname" de InfinityFree (p. ej. ftpupload.net)
+#   FTP_USERNAME  -> el "FTP Username" (p. ej. if0_12345678)
+#   FTP_PASSWORD  -> la contrasena FTP (la de la cuenta de hosting, no la de InfinityFree)
+# Mientras no existan, el trabajo se salta sin dar error.
+#
+# Solo sube archivos que han cambiado y nunca borra nada del servidor:
+# app/config.php (que no esta en git) se queda como esta.
+
+name: Desplegar en InfinityFree
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: desplegar
+  cancel-in-progress: false
+
+jobs:
+  desplegar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Comprobar que el FTP esta configurado
+        id: check
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+        run: |
+          if [ -z "$FTP_SERVER" ]; then
+            echo "Faltan los secretos FTP: no se despliega."
+            echo "configurado=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "configurado=si" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.configurado == 'si'
+
+      - name: Subir por FTP
+        if: steps.check.outputs.configurado == 'si'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          server-dir: /htdocs/
+          exclude: |
+            **/.git*
+            **/.git*/**
+            .github/**
+            README.md
+            DocRecursos/README_PHP.md
