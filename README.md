@@ -51,7 +51,8 @@ webprueba_php/
 ├── app/
 │   ├── bootstrap.php    # Conexión, tablas, sesiones y utilidades
 │   ├── config.example.php
-│   └── videos.php       # Fases, ejercicios y recursos
+│   ├── videos.php       # Fases, ejercicios y recursos
+│   └── historia.php     # Página /historia (oculta hasta poner 'publica' => true)
 ├── assets/              # CSS, JS e imágenes
 ├── DocRecursos/         # Documentos descargables
 └── storage/sessions/    # Sesiones de PHP

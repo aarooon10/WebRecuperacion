@@ -265,6 +265,19 @@ td .button { margin: 2px 0; }
 .hero { padding: 16px 0 36px; border-bottom: 1px solid var(--line); margin-bottom: 36px; }
 .hero h1 { font-size: clamp(2rem, 1.5rem + 2vw, 2.9rem); max-width: 18ch; text-wrap: balance; letter-spacing: -.02em; }
 .hero .lead { margin-bottom: 1.6em; }
+/* Portada con foto (cuando la historia es visible: app/historia.php) */
+.hero.has-photo { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 40px; align-items: center; }
+.hero-photo { position: relative; margin: 0; }
+.hero-photo img, .hero-photo .photo-placeholder { width: 100%; aspect-ratio: 4 / 5; max-height: 420px; object-fit: cover; border-radius: var(--radius); }
+.hero-photo figcaption { margin-top: 12px; font-weight: 600; font-size: .95rem; }
+.hero-photo figcaption i { font-size: .8em; margin-left: 4px; }
+.draft-badge { position: absolute; top: 10px; left: 10px; z-index: 1; padding: 3px 10px; border-radius: 999px; background: var(--warn-soft); border: 1px solid #ecd59f; color: var(--warn); font-size: .78rem; font-weight: 600; }
+.photo-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: var(--bg-muted); border: 1px dashed var(--line-strong); color: var(--text-faint); font-size: .92rem; }
+.photo-placeholder i { font-size: 1.8rem; }
+@media (max-width: 860px) {
+    .hero.has-photo { grid-template-columns: 1fr; gap: 28px; }
+    .hero-photo img, .hero-photo .photo-placeholder { aspect-ratio: 4 / 3; max-height: 320px; }
+}
 
 /* Mapa de las fases en la portada: el recorrido completo de un vistazo */
 .route-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 24px; margin-bottom: 24px; }
@@ -444,6 +457,23 @@ a.route-step:hover { color: var(--text); text-decoration: none; }
 .check-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .check-list li { display: flex; gap: 10px; align-items: baseline; margin: 0; }
 .check-list i { color: var(--accent); }
+
+/* Historia ------------------------------------------------------------------- */
+
+.story-head { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 36px; align-items: center; margin-bottom: 36px; }
+.story-head h1 { font-size: clamp(1.9rem, 1.4rem + 1.8vw, 2.6rem); letter-spacing: -.02em; text-wrap: balance; }
+.story-head .lead { margin: 0; }
+.story-photo { margin: 0; }
+.story-photo img, .story-photo .photo-placeholder { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); }
+.story .prose h2 { font-size: 1.3rem; margin-top: 1.8em; }
+.story .prose h2:first-child { margin-top: 0; }
+.story-now { display: flex; gap: 14px; align-items: center; padding: 14px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-soft); }
+.story-now .route-num { border-color: var(--accent); color: var(--accent); flex-shrink: 0; }
+.story-now a { margin-left: 6px; font-weight: 600; white-space: nowrap; }
+.story .actions { margin-top: 32px; }
+@media (max-width: 800px) {
+    .story-head { grid-template-columns: 1fr; gap: 24px; }
+}
 
 /* Presentacion, consejos, recursos y contacto ---------------------------------- */
 

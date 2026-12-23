@@ -39,6 +39,15 @@ function match_route(string $path): void
     $private = ['/fases' => 'fases', '/fase0' => 'fase0', '/fase1' => 'fase1', '/fase2' => 'fase2', '/fase3' => 'fase3', '/fase4' => 'fase4', '/fase5' => 'fase5', '/fase6' => 'fase6', '/fase7' => 'fase7', '/fase8' => 'fase8', '/fase9' => 'fase9', '/recursos' => 'recursos', '/consejos' => 'consejos', '/buscar' => 'buscar'];
     $loggedOnly = ['/perfil' => 'perfil'];
 
+    if ($path === '/historia') {
+        // Borrador oculto: solo el admin la ve hasta que se publique (app/historia.php)
+        if (!story_visible()) {
+            not_found_page();
+            return;
+        }
+        render_page('historia');
+        return;
+    }
     if (isset($public[$path])) {
         render_page($public[$path]);
         return;
@@ -63,6 +72,11 @@ function match_route(string $path): void
         return;
     }
 
+    not_found_page();
+}
+
+function not_found_page(): void
+{
     http_response_code(404);
     render_layout('Página no encontrada', '', fn() => status_page('Página no encontrada', 'La página solicitada no existe o se ha movido.', [['/index', 'Volver al inicio'], ['javascript:history.back()', 'Volver atrás']]));
 }
@@ -458,12 +472,13 @@ function admin_send_test_email(): void
 function render_page(string $page): void
 {
     $titles = [
-        'index' => 'Inicio', 'presentacion' => 'Presentación', 'contacto' => 'Contacto', 'fases' => 'Fases', 'fase0' => 'Fase 0', 'fase1' => 'Fase 1', 'fase2' => 'Fase 2', 'fase3' => 'Fase 3', 'fase4' => 'Fase 4', 'fase5' => 'Fase 5', 'fase6' => 'Fase 6', 'fase7' => 'Fase 7', 'fase8' => 'Fase 8', 'fase9' => 'Fase 9',
+        'index' => 'Inicio', 'historia' => 'Historia', 'presentacion' => 'Presentación', 'contacto' => 'Contacto', 'fases' => 'Fases', 'fase0' => 'Fase 0', 'fase1' => 'Fase 1', 'fase2' => 'Fase 2', 'fase3' => 'Fase 3', 'fase4' => 'Fase 4', 'fase5' => 'Fase 5', 'fase6' => 'Fase 6', 'fase7' => 'Fase 7', 'fase8' => 'Fase 8', 'fase9' => 'Fase 9',
         'recursos' => 'Recursos', 'consejos' => 'Consejos', 'buscar' => 'Buscar', 'privacidad' => 'Privacidad', 'cookies' => 'Cookies', 'login' => 'Iniciar sesión', 'registro' => 'Registro', 'recuperar' => 'Recuperar contraseña', 'restablecer' => 'Nueva contraseña', 'confirmar-email' => 'Confirmar email', 'perfil' => 'Mi perfil', 'pendiente' => 'Cuenta pendiente', 'sin-acceso' => 'Sin acceso', 'mantenimiento' => 'Mantenimiento'
     ];
     render_layout($titles[$page] ?? APP_NAME, $page, function () use ($page) {
         match ($page) {
             'index' => home_page(),
+            'historia' => story_page(),
             'presentacion' => presentation_page(),
             'contacto' => contact_page(),
             'fases' => phases_page(),
@@ -503,6 +518,9 @@ function render_layout(string $title, string $current, callable $content): void
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#0f766e" />
+    <?php if ($current === 'historia' && !story_data()['publica']): ?>
+    <meta name="robots" content="noindex, nofollow" />
+    <?php endif; ?>
     <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/assets/css/fontawesome-all.min.css" />
     <link rel="stylesheet" href="<?= asset_url('/assets/css/app.css') ?>" />
@@ -517,6 +535,9 @@ function render_layout(string $title, string $current, callable $content): void
             <nav class="site-nav" id="menu" aria-label="Principal">
                 <ul>
                     <?php menu_link('/index', 'Inicio', $current === 'index'); ?>
+                    <?php if (story_data()['publica']): ?>
+                        <?php menu_link('/historia', 'Historia', $current === 'historia'); ?>
+                    <?php endif; ?>
                     <?php if ($approvedUser): ?>
                         <?php menu_link('/fases', 'Fases', str_starts_with($current, 'fase')); ?>
                         <?php menu_link('/consejos', 'Consejos', $current === 'consejos'); ?>
@@ -597,6 +618,75 @@ function status_page(string $heading, string $message, array $actions = []): voi
     }
     $html .= '</div>';
     print_section($heading, $html);
+}
+
+// Historia del protagonista (app/historia.php)
+function story_data(): array
+{
+    static $data = null;
+    if ($data === null) {
+        $data = require __DIR__ . '/app/historia.php';
+        $data['publica'] = (bool)($data['publica'] ?? false);
+    }
+    return $data;
+}
+
+// Publicada: la ve todo el mundo. Sin publicar: solo un administrador.
+function story_visible(): bool
+{
+    return story_data()['publica'] || is_admin(current_user());
+}
+
+function story_photo_html(array $story): string
+{
+    $foto = (string)($story['foto'] ?? '');
+    if ($foto !== '' && is_file(__DIR__ . $foto)) {
+        return '<img src="' . asset_url($foto) . '" alt="' . e($story['foto_alt'] ?? '') . '" loading="lazy">';
+    }
+    return '<div class="photo-placeholder" role="img" aria-label="Foto pendiente"><i class="far fa-image" aria-hidden="true"></i><span>Foto pendiente</span></div>';
+}
+
+function story_page(): void
+{
+    $story = story_data();
+    $user = current_user();
+    $approved = $user && !empty($user['acceso_concedido']);
+    $fases = recovery_data()['fases'];
+    $fase = $story['fase_actual'];
+    ?><div id="main"><section><div class="inner">
+    <?php if (!$story['publica']): ?>
+        <p class="notice warning"><strong>Borrador oculto:</strong> solo lo ves tú porque eres administrador. Para publicarlo, pon <code>'publica' => true</code> en <code>app/historia.php</code>.</p>
+    <?php endif; ?>
+    <div class="story">
+        <header class="story-head">
+            <div>
+                <h1>La historia de <?= e($story['nombre']) ?></h1>
+                <p class="lead"><?= e($story['subtitulo']) ?></p>
+            </div>
+            <figure class="story-photo"><?= story_photo_html($story) ?></figure>
+        </header>
+        <div class="prose">
+            <?php foreach ($story['secciones'] as $sec): ?>
+                <h2><?= e($sec['titulo']) ?></h2>
+                <?php foreach ($sec['parrafos'] as $p): ?><p><?= e($p) ?></p><?php endforeach; ?>
+            <?php endforeach; ?>
+            <?php if ($fase !== null && isset($fases[$fase])): ?>
+                <h2>Dónde está ahora</h2>
+                <p class="story-now"><span class="route-num"><?= (int)$fase ?></span>
+                    <span>Ahora mismo está en la <strong>fase <?= (int)$fase ?></strong>: <?= e($fases[$fase]['etapa']) ?> (<?= e(strtolower($fases[$fase]["semanas"])) ?>).
+                    <?php if ($approved): ?><a href="/fase<?= (int)$fase ?>">Ver esa fase <i class="fas fa-arrow-right" aria-hidden="true"></i></a><?php endif; ?></span></p>
+            <?php endif; ?>
+        </div>
+        <ul class="actions">
+            <?php if ($approved): ?>
+                <li><a class="button primary" href="/fases">Ver las fases</a></li>
+            <?php elseif (!$user): ?>
+                <li><a class="button primary" href="/registro">Solicitar acceso</a></li>
+                <li><a class="button" href="/presentacion">Cómo funciona</a></li>
+            <?php endif; ?>
+        </ul>
+    </div>
+    </div></section></div><?php
 }
 
 function presentation_page(): void
@@ -681,8 +771,10 @@ function home_page(): void
     $videoText = $withSheet >= $totalVideos / 2
         ? $totalVideos . ' vídeos con objetivo, series y precauciones.'
         : $totalVideos . ' vídeos de ejercicios, ordenados por fase.';
+    $story = story_visible() ? story_data() : null;
     ?><div id="main"><div class="inner">
-    <section class="hero">
+    <section class="hero<?= $story ? ' has-photo' : '' ?>">
+        <div class="hero-text">
         <h1>Tu recuperación, fase a fase</h1>
         <p class="lead">Una guía ordenada para la recuperación del ligamento cruzado anterior, desde el pre-operatorio hasta la vuelta completa a la actividad: qué toca en cada etapa y los vídeos de cada ejercicio con su explicación.</p>
         <ul class="actions">
@@ -699,6 +791,14 @@ function home_page(): void
         </ul>
         <?php if ($user && !$approved): ?>
             <p class="notice">Tu cuenta está pendiente de aprobación. Mientras se revisa puedes ver el inicio y la presentación.</p>
+        <?php endif; ?>
+        </div>
+        <?php if ($story): ?>
+            <figure class="hero-photo">
+                <?php if (!$story['publica']): ?><span class="draft-badge">Borrador oculto</span><?php endif; ?>
+                <?= story_photo_html($story) ?>
+                <figcaption><a href="/historia">Conoce la historia de <?= e($story['nombre']) ?> <i class="fas fa-arrow-right" aria-hidden="true"></i></a></figcaption>
+            </figure>
         <?php endif; ?>
     </section>
 
