@@ -458,6 +458,39 @@ a.route-step:hover { color: var(--text); text-decoration: none; }
 .check-list li { display: flex; gap: 10px; align-items: baseline; margin: 0; }
 .check-list i { color: var(--accent); }
 
+/* Progreso ------------------------------------------------------------------- */
+
+.hero-note { margin: -0.6em 0 0; font-size: .95rem; color: var(--text-soft); }
+.save-note { display: flex; gap: 8px; align-items: baseline; margin: 0; padding: 10px 14px; border-top: 1px solid var(--line); font-size: .84rem; color: var(--text-soft); }
+.save-note i { color: var(--accent); }
+.save-note.is-error { color: var(--error); }
+.save-note.is-error i { color: var(--error); }
+
+.mini-progress { display: inline-block; width: 90px; height: 6px; border-radius: 999px; background: var(--bg-muted); overflow: hidden; vertical-align: middle; }
+.mini-progress > span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.nowrap { white-space: nowrap; }
+
+.my-progress { margin-bottom: 8px; }
+.my-progress-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; margin-bottom: 14px; }
+.my-progress-head h2 { margin: 0; font-size: 1.3rem; }
+.progress-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; max-width: 760px; }
+.progress-list > li { margin: 0; }
+.progress-row { display: grid; grid-template-columns: 72px minmax(0, 1fr) 120px 48px; gap: 14px; align-items: center; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; color: var(--text); }
+a.progress-row:hover { border-color: var(--accent); text-decoration: none; color: var(--text); }
+.progress-row .mini-progress { width: 100%; }
+.progress-row.is-complete .mini-progress > span { background: var(--ok); }
+.progress-count { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; font-size: .9rem; }
+.progress-row.is-complete .progress-count { color: var(--ok); }
+.progress-detail { margin: 4px 0 0 16px; font-size: .9rem; }
+.progress-detail summary { cursor: pointer; color: var(--accent); }
+.progress-detail ul { margin: 6px 0 4px; }
+.admin-progress { margin-top: 40px; }
+@media (max-width: 600px) {
+    .progress-row { grid-template-columns: 1fr auto; row-gap: 6px; }
+    .progress-row .muted { grid-column: 1 / -1; grid-row: 2; font-size: .85rem; }
+    .progress-row .mini-progress { grid-column: 1 / -1; grid-row: 3; }
+}
+
 /* Historia ------------------------------------------------------------------- */
 
 .story-head { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 36px; align-items: center; margin-bottom: 36px; }

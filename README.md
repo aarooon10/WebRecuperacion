@@ -13,7 +13,8 @@ Usuarios
 
 Registro con validación de datos y contraseña segura
 Confirmación de email y recuperación / restablecimiento de contraseña por correo
-Acceso con aprobación del administrador (los nuevos usuarios quedan pendientes hasta que se les concede acceso)
+Contenido libre sin registrarse; la cuenta sirve para guardar el progreso (ejercicios hechos) en todos los dispositivos
+Sin cuenta, el progreso se guarda en el navegador y se pasa a la cuenta al iniciar sesión
 Perfil de usuario
 
 Contenido
@@ -27,7 +28,7 @@ Presentación con preguntas frecuentes y formulario de contacto
 Administración
 
 Panel de administración protegido por rol
-Gestión de usuarios y concesión de acceso
+Gestión de usuarios (activar / bloquear) y progreso de cada usuario por fase
 Bandeja de mensajes de contacto con archivado
 Modo mantenimiento activable desde el panel
 Tecnologías
@@ -39,7 +40,8 @@ Servidor	Apache (.htaccess)
 Email	API de Brevo
 Hosting	InfinityFree
 Aspectos técnicos
-Router propio en index.php con rutas públicas, privadas (solo usuarios aprobados), solo con sesión y de administración
+Router propio en index.php con rutas públicas, solo con sesión y de administración
+Progreso guardado en MySQL (tabla progreso) mediante peticiones fetch con token CSRF
 Seguridad: protección CSRF, contraseñas con password_hash, consultas preparadas contra inyección SQL, límite de intentos de inicio de sesión y tokens aleatorios para confirmación de email y restablecimiento de contraseña
 Configuración separada del código: las credenciales van en app/config.php, que no se sube al repositorio (se incluye config.example.php como plantilla)
 Creación automática de tablas la primera vez que se abre la aplicación

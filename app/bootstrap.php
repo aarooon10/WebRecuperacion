@@ -98,6 +98,15 @@ CREATE TABLE IF NOT EXISTS historial_admin (
     creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 SQL);
+    // Ejercicios marcados como hechos por cada usuario (video_id = id de YouTube en app/videos.php)
+    $pdo->exec(<<<SQL
+CREATE TABLE IF NOT EXISTS progreso (
+    usuario_id BIGINT UNSIGNED NOT NULL,
+    video_id VARCHAR(32) NOT NULL,
+    hecho_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (usuario_id, video_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+SQL);
     ensure_runtime_columns();
     $pdo->exec('UPDATE usuarios SET email_verificado=1 WHERE email_verificado=0 AND email_token IS NULL');
 
