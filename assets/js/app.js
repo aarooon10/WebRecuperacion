@@ -19,9 +19,11 @@
         });
     }
 
-    // Ejercicios hechos (se guardan en este navegador) -------------------------
+    // Ejercicios hechos -----------------------------------------------------------
+    // Sin cuenta se guardan en este navegador (localStorage). Con una cuenta activa,
+    // la pagina trae los ids en #progress-data y cada cambio se envia a POST /progreso.
     var DONE_KEY = 'lca-ejercicios-hechos';
-    var store = (function () {
+    var local = (function () {
         try {
             localStorage.setItem(DONE_KEY + '-test', '1');
             localStorage.removeItem(DONE_KEY + '-test');
@@ -30,18 +32,86 @@
             all: function () {
                 try { return JSON.parse(localStorage.getItem(DONE_KEY) || '[]') || []; } catch (e) { return []; }
             },
-            has: function (id) { return this.all().indexOf(id) !== -1; },
-            set: function (id, on) {
-                var list = this.all().filter(function (x) { return x !== id; });
-                if (on) list.push(id);
+            save: function (list) {
                 try { localStorage.setItem(DONE_KEY, JSON.stringify(list)); } catch (e) {}
             },
-            clear: function (ids) {
-                var list = this.all().filter(function (x) { return ids.indexOf(x) === -1; });
-                try { localStorage.setItem(DONE_KEY, JSON.stringify(list)); } catch (e) {}
+            remove: function () {
+                try { localStorage.removeItem(DONE_KEY); } catch (e) {}
             }
         };
     })();
+
+    var account = null;
+    var accountEl = document.getElementById('progress-data');
+    if (accountEl) {
+        try { account = JSON.parse(accountEl.textContent); } catch (e) { account = null; }
+    }
+
+    function send(accion, ids) {
+        var body = new URLSearchParams();
+        body.append('_csrf', account.csrf);
+        body.append('accion', accion);
+        body.append('ids', ids.join(','));
+        return fetch('/progreso', {
+            method: 'POST',
+            body: body,
+            credentials: 'same-origin',
+            headers: { 'Accept': 'application/json' }
+        }).then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+        });
+    }
+
+    var store = null;
+    if (account && Array.isArray(account.ids)) {
+        // Progreso en la cuenta: la lista en memoria es la referencia y se guarda en segundo plano
+        var list = account.ids.slice();
+        store = {
+            all: function () { return list.slice(); },
+            has: function (id) { return list.indexOf(id) !== -1; },
+            set: function (id, on) {
+                list = list.filter(function (x) { return x !== id; });
+                if (on) list.push(id);
+                send(on ? 'marcar' : 'desmarcar', [id]).catch(function () { saveFailed(); });
+            },
+            clear: function (ids) {
+                list = list.filter(function (x) { return ids.indexOf(x) === -1; });
+                send('desmarcar', ids).catch(function () { saveFailed(); });
+            }
+        };
+        // Lo marcado en este navegador antes de entrar pasa a la cuenta (una sola vez)
+        var pending = local ? local.all().filter(function (id) { return list.indexOf(id) === -1; }) : [];
+        if (pending.length) {
+            list = list.concat(pending);
+            send('importar', pending).then(function (res) {
+                if (res && res.ok) local.remove();
+            }).catch(function () {});
+        } else if (local && local.all().length) {
+            local.remove();
+        }
+    } else if (local) {
+        store = {
+            all: function () { return local.all(); },
+            has: function (id) { return local.all().indexOf(id) !== -1; },
+            set: function (id, on) {
+                var l = local.all().filter(function (x) { return x !== id; });
+                if (on) l.push(id);
+                local.save(l);
+            },
+            clear: function (ids) {
+                local.save(local.all().filter(function (x) { return ids.indexOf(x) === -1; }));
+            }
+        };
+    }
+
+    function saveFailed() {
+        var note = document.querySelector('[data-save-note]');
+        if (note) {
+            note.classList.add('is-error');
+            note.lastElementChild.textContent = 'No se pudo guardar el último cambio. Revisa tu conexión y recarga la página.';
+        }
+    }
 
     // Progreso en la lista de fases y en el mapa de la portada
     if (store) {
@@ -108,6 +178,8 @@
 
     if (store && doneBtn) {
         doneBtn.hidden = false;
+        var saveNote = player.querySelector('[data-save-note]');
+        if (saveNote) saveNote.hidden = false;
         doneBtn.addEventListener('click', function () {
             store.set(videos[current].id, !store.has(videos[current].id));
             renderProgress();

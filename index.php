@@ -35,21 +35,24 @@ function match_route(string $path): void
         header('Location: /presentacion#preguntas', true, 301);
         exit;
     }
-    $public = ['/' => 'index', '/index' => 'index', '/presentacion' => 'presentacion', '/contacto' => 'contacto', '/privacidad' => 'privacidad', '/cookies' => 'cookies', '/login' => 'login', '/registro' => 'registro', '/recuperar' => 'recuperar', '/restablecer' => 'restablecer', '/confirmar-email' => 'confirmar-email', '/pendiente' => 'pendiente', '/sin-acceso' => 'sin-acceso', '/mantenimiento' => 'mantenimiento'];
-    $private = ['/fases' => 'fases', '/fase0' => 'fase0', '/fase1' => 'fase1', '/fase2' => 'fase2', '/fase3' => 'fase3', '/fase4' => 'fase4', '/fase5' => 'fase5', '/fase6' => 'fase6', '/fase7' => 'fase7', '/fase8' => 'fase8', '/fase9' => 'fase9', '/recursos' => 'recursos', '/consejos' => 'consejos', '/buscar' => 'buscar'];
+    $public = ['/' => 'index', '/index' => 'index', '/fases' => 'fases', '/fase0' => 'fase0', '/fase1' => 'fase1', '/fase2' => 'fase2', '/fase3' => 'fase3', '/fase4' => 'fase4', '/fase5' => 'fase5', '/fase6' => 'fase6', '/fase7' => 'fase7', '/fase8' => 'fase8', '/fase9' => 'fase9', '/recursos' => 'recursos', '/consejos' => 'consejos', '/buscar' => 'buscar', '/presentacion' => 'presentacion', '/contacto' => 'contacto', '/privacidad' => 'privacidad', '/cookies' => 'cookies', '/login' => 'login', '/registro' => 'registro', '/recuperar' => 'recuperar', '/restablecer' => 'restablecer', '/confirmar-email' => 'confirmar-email', '/pendiente' => 'pendiente', '/sin-acceso' => 'sin-acceso', '/mantenimiento' => 'mantenimiento'];
     $loggedOnly = ['/perfil' => 'perfil'];
 
-    if (isset($public[$path])) {
-        render_page($public[$path]);
+    if ($path === '/historia') {
+        // Borrador oculto: solo el admin la ve hasta que se publique (app/historia.php)
+        if (!story_visible()) {
+            not_found_page();
+            return;
+        }
+        render_page('historia');
         return;
     }
-    if (isset($private[$path])) {
-        require_approved_user();
-        if ($path === '/recursos' && !recovery_data()['recursos']) {
-            // Sin documentos la pagina no aparece en el menu: no se deja una pagina vacia
-            redirect_to('/fases');
-        }
-        render_page($private[$path]);
+    if ($path === '/recursos' && !recovery_data()['recursos']) {
+        // Sin documentos la pagina no aparece en el menu: no se deja una pagina vacia
+        redirect_to('/fases');
+    }
+    if (isset($public[$path])) {
+        render_page($public[$path]);
         return;
     }
     if (isset($loggedOnly[$path])) {
@@ -63,12 +66,21 @@ function match_route(string $path): void
         return;
     }
 
+    not_found_page();
+}
+
+function not_found_page(): void
+{
     http_response_code(404);
     render_layout('Página no encontrada', '', fn() => status_page('Página no encontrada', 'La página solicitada no existe o se ha movido.', [['/index', 'Volver al inicio'], ['javascript:history.back()', 'Volver atrás']]));
 }
 
 function handle_post(string $path): void
 {
+    if ($path === '/progreso') {
+        progress_api();
+    }
+
     if ($path === '/login') {
         if (too_many_login_attempts()) {
             redirect_to('/login?blocked=1');
@@ -82,10 +94,7 @@ function handle_post(string $path): void
             reset_login_attempts();
             $_SESSION['user_id'] = $user['id'];
             db()->prepare('UPDATE usuarios SET ultimo_login_en=? WHERE id=?')->execute([madrid_now(), $user['id']]);
-            if (!(bool)$user['acceso_concedido']) {
-                redirect_to('/index');
-            }
-            redirect_to($user['role'] === 'ADMIN' ? '/admin' : '/index');
+            redirect_to($user['role'] === 'ADMIN' && (bool)$user['acceso_concedido'] ? '/admin' : '/fases');
         }
         register_failed_login();
         redirect_to('/login?error=1');
@@ -152,13 +161,14 @@ function register_user(): void
         redirect_to('/registro');
     }
     $emailToken = bin2hex(random_bytes(32));
-    $stmt = db()->prepare('INSERT INTO usuarios (nombre, apellidos, email, telefono, observaciones, password, acceso_concedido, role, creado_en, email_token, email_verificado) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 1)');
+    $stmt = db()->prepare('INSERT INTO usuarios (nombre, apellidos, email, telefono, observaciones, password, acceso_concedido, role, creado_en, email_token, email_verificado) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 1)');
     $stmt->execute([$nombre, $apellidos, $email, null_or_text(post_value('telefono')), null_or_text(post_value('observaciones')), password_hash($password, PASSWORD_DEFAULT), 'USER', madrid_now(), $emailToken]);
     $_SESSION['user_id'] = (int)db()->lastInsertId();
     $confirmLink = base_url() . '/confirmar-email?token=' . rawurlencode($emailToken);
-    send_app_email($email, 'Solicitud recibida - ' . APP_NAME, "Hola {$nombre},\n\nTu cuenta se ha creado correctamente y está pendiente de revisión por administración.\n\nSi recibes este correo, también puedes confirmar tu email aquí:\n{$confirmLink}");
-    send_app_email(admin_notification_email(), 'Nuevo registro pendiente', "Nuevo usuario pendiente:\n\n{$nombre} {$apellidos}\n{$email}\n\nRevísalo desde el panel de administración.");
-    redirect_to('/pendiente');
+    send_app_email($email, 'Cuenta creada - ' . APP_NAME, "Hola {$nombre},\n\nTu cuenta se ha creado correctamente. A partir de ahora, los ejercicios que marques como hechos se guardan en tu cuenta y los verás en cualquier dispositivo.\n\nPuedes confirmar tu email aquí:\n{$confirmLink}\n\n" . base_url() . "/fases");
+    send_app_email(admin_notification_email(), 'Nuevo usuario registrado', "Nuevo usuario:\n\n{$nombre} {$apellidos}\n{$email}\n\nPuedes verlo desde el panel de administración.");
+    flash('success', 'Cuenta creada. Los ejercicios que marques como hechos se guardan ahora en tu cuenta.');
+    redirect_to('/fases');
 }
 
 function confirm_email(): void
@@ -176,7 +186,7 @@ function confirm_email(): void
         redirect_to('/login');
     }
     db()->prepare('UPDATE usuarios SET email_verificado=1, email_token=NULL, actualizado_en=? WHERE id=?')->execute([madrid_now(), $user['id']]);
-    flash('success', 'Email confirmado correctamente. Tu cuenta sigue pendiente de revisión si aún no ha sido aprobada.');
+    flash('success', 'Email confirmado correctamente.');
     redirect_to('/login');
 }
 
@@ -348,21 +358,22 @@ function admin_user_action(int $id, string $action): void
     }
     if ($action === 'conceder') {
         db()->prepare('UPDATE usuarios SET acceso_concedido=1, actualizado_en=? WHERE id=?')->execute([madrid_now(), $id]);
-        send_app_email($user['email'], 'Cuenta aprobada - ' . APP_NAME, "Hola " . $user['nombre'] . ",\n\nTu cuenta ya ha sido aprobada. Ya puedes iniciar sesión y acceder a las secciones privadas de la web.\n\n" . base_url() . "/login");
-        admin_log('Conceder acceso', 'Usuario ID ' . $id);
-        flash('success', 'Acceso concedido correctamente.');
+        send_app_email($user['email'], 'Cuenta activada - ' . APP_NAME, "Hola " . $user['nombre'] . ",\n\nTu cuenta vuelve a estar activa. Ya puedes iniciar sesión y guardar tu progreso.\n\n" . base_url() . "/login");
+        admin_log('Activar cuenta', 'Usuario ID ' . $id);
+        flash('success', 'Cuenta activada correctamente.');
     } elseif ($action === 'revocar') {
         if ($user['role'] === 'ADMIN' && count_admins(true) <= 1) {
-            flash('error', 'No puedes revocar el acceso al ultimo administrador activo.');
+            flash('error', 'No puedes bloquear al ultimo administrador activo.');
         } else {
             db()->prepare('UPDATE usuarios SET acceso_concedido=0, actualizado_en=? WHERE id=?')->execute([madrid_now(), $id]);
-            admin_log('Revocar acceso', 'Usuario ID ' . $id);
-            flash('success', 'Acceso revocado correctamente.');
+            admin_log('Bloquear cuenta', 'Usuario ID ' . $id);
+            flash('success', 'Cuenta bloqueada: puede ver la web, pero ya no guarda progreso en su cuenta.');
         }
     } elseif ($action === 'borrar') {
         if ($user['role'] === 'ADMIN' && count_admins(false) <= 1) {
             flash('error', 'No puedes borrar el ultimo administrador.');
         } else {
+            db()->prepare('DELETE FROM progreso WHERE usuario_id=?')->execute([$id]);
             db()->prepare('DELETE FROM usuarios WHERE id=?')->execute([$id]);
             admin_log('Borrar usuario', $user['email']);
             flash('success', 'Usuario borrado correctamente.');
@@ -458,12 +469,13 @@ function admin_send_test_email(): void
 function render_page(string $page): void
 {
     $titles = [
-        'index' => 'Inicio', 'presentacion' => 'Presentación', 'contacto' => 'Contacto', 'fases' => 'Fases', 'fase0' => 'Fase 0', 'fase1' => 'Fase 1', 'fase2' => 'Fase 2', 'fase3' => 'Fase 3', 'fase4' => 'Fase 4', 'fase5' => 'Fase 5', 'fase6' => 'Fase 6', 'fase7' => 'Fase 7', 'fase8' => 'Fase 8', 'fase9' => 'Fase 9',
-        'recursos' => 'Recursos', 'consejos' => 'Consejos', 'buscar' => 'Buscar', 'privacidad' => 'Privacidad', 'cookies' => 'Cookies', 'login' => 'Iniciar sesión', 'registro' => 'Registro', 'recuperar' => 'Recuperar contraseña', 'restablecer' => 'Nueva contraseña', 'confirmar-email' => 'Confirmar email', 'perfil' => 'Mi perfil', 'pendiente' => 'Cuenta pendiente', 'sin-acceso' => 'Sin acceso', 'mantenimiento' => 'Mantenimiento'
+        'index' => 'Inicio', 'historia' => 'Historia', 'presentacion' => 'Presentación', 'contacto' => 'Contacto', 'fases' => 'Fases', 'fase0' => 'Fase 0', 'fase1' => 'Fase 1', 'fase2' => 'Fase 2', 'fase3' => 'Fase 3', 'fase4' => 'Fase 4', 'fase5' => 'Fase 5', 'fase6' => 'Fase 6', 'fase7' => 'Fase 7', 'fase8' => 'Fase 8', 'fase9' => 'Fase 9',
+        'recursos' => 'Recursos', 'consejos' => 'Consejos', 'buscar' => 'Buscar', 'privacidad' => 'Privacidad', 'cookies' => 'Cookies', 'login' => 'Iniciar sesión', 'registro' => 'Registro', 'recuperar' => 'Recuperar contraseña', 'restablecer' => 'Nueva contraseña', 'confirmar-email' => 'Confirmar email', 'perfil' => 'Mi perfil', 'pendiente' => 'Estado de la cuenta', 'sin-acceso' => 'Sin acceso', 'mantenimiento' => 'Mantenimiento'
     ];
     render_layout($titles[$page] ?? APP_NAME, $page, function () use ($page) {
         match ($page) {
             'index' => home_page(),
+            'historia' => story_page(),
             'presentacion' => presentation_page(),
             'contacto' => contact_page(),
             'fases' => phases_page(),
@@ -491,6 +503,7 @@ function render_layout(string $title, string $current, callable $content): void
 {
     $user = current_user();
     $approvedUser = $user && (bool)$user['acceso_concedido'];
+    $progressUser = progress_user();
     $config = site_config();
     $newMessages = 0;
     if (is_admin($user)) {
@@ -503,6 +516,9 @@ function render_layout(string $title, string $current, callable $content): void
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#0f766e" />
+    <?php if ($current === 'historia' && !story_data()['publica']): ?>
+    <meta name="robots" content="noindex, nofollow" />
+    <?php endif; ?>
     <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/assets/css/fontawesome-all.min.css" />
     <link rel="stylesheet" href="<?= asset_url('/assets/css/app.css') ?>" />
@@ -517,16 +533,17 @@ function render_layout(string $title, string $current, callable $content): void
             <nav class="site-nav" id="menu" aria-label="Principal">
                 <ul>
                     <?php menu_link('/index', 'Inicio', $current === 'index'); ?>
-                    <?php if ($approvedUser): ?>
-                        <?php menu_link('/fases', 'Fases', str_starts_with($current, 'fase')); ?>
-                        <?php menu_link('/consejos', 'Consejos', $current === 'consejos'); ?>
-                        <?php if (recovery_data()['recursos']): ?>
-                            <?php menu_link('/recursos', 'Recursos', $current === 'recursos'); ?>
-                        <?php endif; ?>
-                        <?php menu_link('/buscar', 'Buscar', $current === 'buscar'); ?>
-                    <?php else: ?>
+                    <?php if (story_data()['publica']): ?>
+                        <?php menu_link('/historia', 'Historia', $current === 'historia'); ?>
+                    <?php endif; ?>
+                    <?php menu_link('/fases', 'Fases', str_starts_with($current, 'fase')); ?>
+                    <?php menu_link('/consejos', 'Consejos', $current === 'consejos'); ?>
+                    <?php if (recovery_data()['recursos']): ?>
+                        <?php menu_link('/recursos', 'Recursos', $current === 'recursos'); ?>
+                    <?php endif; ?>
+                    <?php menu_link('/buscar', 'Buscar', $current === 'buscar'); ?>
+                    <?php if (!$user): ?>
                         <?php menu_link('/presentacion', 'Presentación', $current === 'presentacion'); ?>
-                        <?php menu_link('/contacto', 'Contacto', $current === 'contacto'); ?>
                     <?php endif; ?>
                     <?php if ($user): ?>
                         <?php menu_link('/perfil', 'Mi perfil', $current === 'perfil'); ?>
@@ -561,6 +578,9 @@ function render_layout(string $title, string $current, callable $content): void
     <?php $content(); ?>
     <footer id="footer"><div class="inner"><ul class="copyright"><li>&copy; <?= APP_NAME ?></li><li><a href="/contacto">Contacto</a></li><li><a href="/privacidad">Privacidad</a></li><li><a href="/cookies">Cookies</a></li></ul><p class="footer-note">Esta guía es orientativa y no sustituye la valoración de tu fisioterapeuta o médico.</p></div></footer>
 </div>
+<?php if ($progressUser): ?>
+<script type="application/json" id="progress-data"><?= json_encode(['ids' => progress_ids((int)$progressUser['id']), 'csrf' => csrf_token()], JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+<?php endif; ?>
 <script src="<?= asset_url('/assets/js/app.js') ?>"></script>
 </body>
 </html><?php
@@ -599,13 +619,151 @@ function status_page(string $heading, string $message, array $actions = []): voi
     print_section($heading, $html);
 }
 
+// Progreso: ejercicios marcados como hechos -------------------------------------
+// Sin cuenta se guardan en el navegador (assets/js/app.js). Con una cuenta activa,
+// en la tabla progreso, y el navegador los envia con POST /progreso.
+
+// Usuario que puede guardar progreso en su cuenta (con sesion y sin bloquear)
+function progress_user(): ?array
+{
+    $user = current_user();
+    return $user && (bool)$user['acceso_concedido'] ? $user : null;
+}
+
+function progress_ids(int $userId): array
+{
+    $stmt = db()->prepare('SELECT video_id FROM progreso WHERE usuario_id=? ORDER BY hecho_en');
+    $stmt->execute([$userId]);
+    return array_values(array_intersect($stmt->fetchAll(PDO::FETCH_COLUMN), assigned_video_ids()));
+}
+
+// Ids de los videos asignados a alguna fase: solo esos se pueden marcar
+function assigned_video_ids(): array
+{
+    $ids = [];
+    foreach (recovery_data()['videos'] as $v) {
+        if ($v['fase'] !== null) $ids[] = (string)$v['id'];
+    }
+    return $ids;
+}
+
+// Resumen por fase: [n => ['hechos' => x, 'total' => y]] (solo fases con videos)
+function progress_summary(array $doneIds): array
+{
+    $summary = [];
+    foreach (recovery_data()['fases'] as $n => $f) {
+        $ids = array_column(phase_videos((int)$n), 'id');
+        if ($ids) {
+            $summary[(int)$n] = ['hechos' => count(array_intersect($ids, $doneIds)), 'total' => count($ids)];
+        }
+    }
+    return $summary;
+}
+
+function progress_api(): never
+{
+    header('Content-Type: application/json; charset=utf-8');
+    $user = progress_user();
+    if (!$user) {
+        http_response_code(403);
+        echo json_encode(['ok' => false]);
+        exit;
+    }
+    $valid = assigned_video_ids();
+    $ids = array_values(array_intersect(array_filter(array_map('trim', explode(',', (string)($_POST['ids'] ?? '')))), $valid));
+    $action = (string)($_POST['accion'] ?? '');
+    $uid = (int)$user['id'];
+    if ($action === 'marcar' || $action === 'importar') {
+        $stmt = db()->prepare('INSERT IGNORE INTO progreso (usuario_id, video_id, hecho_en) VALUES (?, ?, ?)');
+        foreach ($ids as $id) $stmt->execute([$uid, $id, madrid_now()]);
+    } elseif ($action === 'desmarcar') {
+        $stmt = db()->prepare('DELETE FROM progreso WHERE usuario_id=? AND video_id=?');
+        foreach ($ids as $id) $stmt->execute([$uid, $id]);
+    } else {
+        http_response_code(400);
+        echo json_encode(['ok' => false]);
+        exit;
+    }
+    echo json_encode(['ok' => true, 'ids' => progress_ids($uid)]);
+    exit;
+}
+
+function progress_bar_html(int $done, int $total): string
+{
+    $pct = $total ? (int)round($done / $total * 100) : 0;
+    return '<span class="mini-progress" role="img" aria-label="' . $done . ' de ' . $total . ' hechos"><span style="width:' . $pct . '%"></span></span>';
+}
+
+// Historia del protagonista (app/historia.php)
+function story_data(): array
+{
+    static $data = null;
+    if ($data === null) {
+        $data = require __DIR__ . '/app/historia.php';
+        $data['publica'] = (bool)($data['publica'] ?? false);
+    }
+    return $data;
+}
+
+// Publicada: la ve todo el mundo. Sin publicar: solo un administrador.
+function story_visible(): bool
+{
+    return story_data()['publica'] || is_admin(current_user());
+}
+
+function story_photo_html(array $story): string
+{
+    $foto = (string)($story['foto'] ?? '');
+    if ($foto !== '' && is_file(__DIR__ . $foto)) {
+        return '<img src="' . asset_url($foto) . '" alt="' . e($story['foto_alt'] ?? '') . '" loading="lazy">';
+    }
+    return '<div class="photo-placeholder" role="img" aria-label="Foto pendiente"><i class="far fa-image" aria-hidden="true"></i><span>Foto pendiente</span></div>';
+}
+
+function story_page(): void
+{
+    $story = story_data();
+    $fases = recovery_data()['fases'];
+    $fase = $story['fase_actual'];
+    ?><div id="main"><section><div class="inner">
+    <?php if (!$story['publica']): ?>
+        <p class="notice warning"><strong>Borrador oculto:</strong> solo lo ves tú porque eres administrador. Para publicarlo, pon <code>'publica' => true</code> en <code>app/historia.php</code>.</p>
+    <?php endif; ?>
+    <div class="story">
+        <header class="story-head">
+            <div>
+                <h1>La historia de <?= e($story['nombre']) ?></h1>
+                <p class="lead"><?= e($story['subtitulo']) ?></p>
+            </div>
+            <figure class="story-photo"><?= story_photo_html($story) ?></figure>
+        </header>
+        <div class="prose">
+            <?php foreach ($story['secciones'] as $sec): ?>
+                <h2><?= e($sec['titulo']) ?></h2>
+                <?php foreach ($sec['parrafos'] as $p): ?><p><?= e($p) ?></p><?php endforeach; ?>
+            <?php endforeach; ?>
+            <?php if ($fase !== null && isset($fases[$fase])): ?>
+                <h2>Dónde está ahora</h2>
+                <p class="story-now"><span class="route-num"><?= (int)$fase ?></span>
+                    <span>Ahora mismo está en la <strong>fase <?= (int)$fase ?></strong>: <?= e($fases[$fase]['etapa']) ?> (<?= e(strtolower($fases[$fase]["semanas"])) ?>).
+                    <a href="/fase<?= (int)$fase ?>">Ver esa fase <i class="fas fa-arrow-right" aria-hidden="true"></i></a></span></p>
+            <?php endif; ?>
+        </div>
+        <ul class="actions">
+            <li><a class="button primary" href="/fases">Ver las fases</a></li>
+            <li><a class="button" href="/consejos">Antes de empezar</a></li>
+        </ul>
+    </div>
+    </div></section></div><?php
+}
+
 function presentation_page(): void
 {
     $user = current_user();
     $faq = [
-        ['¿Cómo solicito acceso?', 'Regístrate desde la web. Tu cuenta quedará pendiente hasta que la revise un administrador.'],
-        ['¿Por qué no puedo ver las fases?', 'Las fases, los ejercicios y los consejos son privados. Mientras tu cuenta esté pendiente solo verás el inicio y esta presentación.'],
-        ['¿Cuánto tarda la aprobación?', 'Depende de la revisión manual. Si necesitas consultar el estado, escríbenos desde la página de contacto.'],
+        ['¿Necesito una cuenta para ver los ejercicios?', 'No. Las fases, los vídeos y los consejos se pueden ver sin registrarse.'],
+        ['¿Para qué sirve crear una cuenta?', 'Para guardar tu progreso. Los ejercicios que marques como hechos se guardan en tu cuenta y los ves en el móvil y en el ordenador. Sin cuenta, se guardan solo en el navegador que estés usando.'],
+        ['Ya había marcado ejercicios antes de registrarme', 'Al iniciar sesión en ese mismo navegador, los ejercicios que tenías marcados se pasan a tu cuenta automáticamente.'],
         ['¿Sustituye esta guía a mi fisioterapeuta?', 'No. Es un apoyo para seguir el proceso de forma ordenada. Los tiempos y los ejercicios deben adaptarse a lo que indique tu fisioterapeuta o médico.'],
         ['No me llega el email para recuperar la contraseña', 'La web intenta enviarlo automáticamente. Si falla, se avisa a un administrador para que pueda cambiarla a mano.'],
         ['¿Puedo cambiar mis datos?', 'Sí. Con la sesión iniciada, entra en Mi perfil para cambiar tu nombre, teléfono o contraseña.'],
@@ -614,11 +772,9 @@ function presentation_page(): void
     <header class="major"><h1>Presentación</h1><p>Qué es esta guía y cómo usarla.</p></header>
     <div class="prose">
         <p>Esta web organiza la recuperación de una lesión de ligamento cruzado anterior en <strong>diez fases</strong>, desde la preparación antes de la cirugía hasta la vuelta completa a la actividad. En cada fase encontrarás sus objetivos, las semanas aproximadas y los vídeos de los ejercicios con su explicación.</p>
-        <p>El contenido es privado: para verlo hace falta <strong>crear una cuenta</strong> y que un administrador la apruebe. Mientras tanto puedes ver el inicio y esta página.</p>
+        <p>Todo el contenido es libre: puedes ver las fases y los vídeos sin registrarte. Si <strong>creas una cuenta</strong>, los ejercicios que marques como hechos se guardan en ella y puedes seguir tu progreso desde cualquier dispositivo.</p>
     </div>
-    <?php if (!$user): ?>
-        <ul class="actions"><li><a class="button primary" href="/registro">Solicitar acceso</a></li><li><a class="button" href="/login">Ya tengo cuenta</a></li></ul>
-    <?php endif; ?>
+    <ul class="actions"><li><a class="button primary" href="/fases">Ver las fases</a></li><?php if (!$user): ?><li><a class="button" href="/registro">Crear una cuenta</a></li><?php endif; ?></ul>
 
     <h2 id="preguntas" class="section-title">Preguntas frecuentes</h2>
     <div class="faq-list">
@@ -672,7 +828,6 @@ function resources_page(): void
 function home_page(): void
 {
     $user = current_user();
-    $approved = $user && !empty($user['acceso_concedido']);
     $data = recovery_data();
     $assigned = array_filter($data['videos'], fn($v) => $v['fase'] !== null);
     $totalVideos = count($assigned);
@@ -681,24 +836,30 @@ function home_page(): void
     $videoText = $withSheet >= $totalVideos / 2
         ? $totalVideos . ' vídeos con objetivo, series y precauciones.'
         : $totalVideos . ' vídeos de ejercicios, ordenados por fase.';
+    $story = story_visible() ? story_data() : null;
     ?><div id="main"><div class="inner">
-    <section class="hero">
+    <section class="hero<?= $story ? ' has-photo' : '' ?>">
+        <div class="hero-text">
         <h1>Tu recuperación, fase a fase</h1>
         <p class="lead">Una guía ordenada para la recuperación del ligamento cruzado anterior, desde el pre-operatorio hasta la vuelta completa a la actividad: qué toca en cada etapa y los vídeos de cada ejercicio con su explicación.</p>
         <ul class="actions">
-            <?php if ($approved): ?>
-                <li><a class="button primary" href="/fases">Ver las fases</a></li>
-                <li><a class="button" href="/consejos">Antes de empezar</a></li>
-            <?php elseif ($user): ?>
-                <li><a class="button primary" href="/perfil">Ver mi perfil</a></li>
-                <li><a class="button" href="/presentacion">Presentación</a></li>
+            <li><a class="button primary" href="/fases">Ver las fases</a></li>
+            <?php if ($user): ?>
+                <li><a class="button" href="/perfil">Mi progreso</a></li>
             <?php else: ?>
-                <li><a class="button primary" href="/registro">Solicitar acceso</a></li>
-                <li><a class="button" href="/login">Ya tengo cuenta</a></li>
+                <li><a class="button" href="/consejos">Antes de empezar</a></li>
             <?php endif; ?>
         </ul>
-        <?php if ($user && !$approved): ?>
-            <p class="notice">Tu cuenta está pendiente de aprobación. Mientras se revisa puedes ver el inicio y la presentación.</p>
+        <?php if (!$user): ?>
+            <p class="hero-note"><a href="/registro">Crea una cuenta</a> para guardar tu progreso en todos tus dispositivos.</p>
+        <?php endif; ?>
+        </div>
+        <?php if ($story): ?>
+            <figure class="hero-photo">
+                <?php if (!$story['publica']): ?><span class="draft-badge">Borrador oculto</span><?php endif; ?>
+                <?= story_photo_html($story) ?>
+                <figcaption><a href="/historia">Conoce la historia de <?= e($story['nombre']) ?> <i class="fas fa-arrow-right" aria-hidden="true"></i></a></figcaption>
+            </figure>
         <?php endif; ?>
     </section>
 
@@ -711,8 +872,8 @@ function home_page(): void
             <?php foreach ($data['fases'] as $n => $f):
                 $phaseVideos = phase_videos((int)$n);
                 $count = count($phaseVideos);
-                $tag = $approved ? 'a' : 'div';
-                $attrs = $approved ? ' href="/fase' . (int)$n . '" data-video-ids="' . e(implode(',', array_column($phaseVideos, 'id'))) . '"' : ''; ?>
+                $tag = 'a';
+                $attrs = ' href="/fase' . (int)$n . '" data-video-ids="' . e(implode(',', array_column($phaseVideos, 'id'))) . '"'; ?>
                 <li><<?= $tag ?> class="route-step<?= $count ? ' has-videos' : '' ?>"<?= $attrs ?>>
                     <span class="route-num"><?= (int)$n ?></span>
                     <span class="route-text"><strong><?= str_replace('-', "\u{2011}", e($f['etapa'])) ?></strong><span class="route-weeks"><?= e($f['semanas']) ?></span>
@@ -721,12 +882,8 @@ function home_page(): void
             <?php endforeach; ?>
         </ol>
         <p class="route-more">
-            <?php if ($approved): ?>
-                <a href="/consejos">Consejos para progresar sin forzar <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
-                <?php if ($data['recursos']): ?><a href="/recursos">Documentos y recursos <i class="fas fa-arrow-right" aria-hidden="true"></i></a><?php endif; ?>
-            <?php else: ?>
-                <a href="/presentacion">Cómo funciona el acceso <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
-            <?php endif; ?>
+            <a href="/consejos">Consejos para progresar sin forzar <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+            <?php if ($data['recursos']): ?><a href="/recursos">Documentos y recursos <i class="fas fa-arrow-right" aria-hidden="true"></i></a><?php endif; ?>
         </p>
     </section>
     </div></div><?php
@@ -766,7 +923,7 @@ function exercise_facts_html(array $v): string
 function phases_page(): void
 {
     $data = recovery_data();
-    echo '<div id="main"><section><div class="inner">';
+    echo '<div id="main"><section><div class="inner">' . notices();
     echo '<header class="major"><h1>Fases de recuperación</h1><p>Diez etapas, desde la preparación antes de la cirugía hasta la vuelta completa a la actividad. Las semanas son orientativas: avanza cuando lo indique tu fisioterapeuta.</p></header>';
     echo '<ol class="timeline">';
     foreach ($data['fases'] as $n => $f) {
@@ -859,7 +1016,15 @@ function phase_page(string $page): void
         foreach ($videos as $i => $v) {
             echo '<li><button type="button" data-index="' . $i . '"' . ($i === 0 ? ' aria-current="true"' : '') . '><span class="num">' . ($i + 1) . '</span><span>' . e($v['titulo']) . '</span><i class="fas fa-check done-mark" aria-hidden="true"></i></button></li>';
         }
-        echo '</ol><div class="playlist-foot" data-progress-reset hidden><button type="button" class="link-button">Desmarcar todos</button></div></aside></div>';
+        $user = current_user();
+        if (progress_user()) {
+            $saveNote = '<i class="fas fa-cloud" aria-hidden="true"></i><span>Tu progreso se guarda en tu cuenta.</span>';
+        } elseif ($user) {
+            $saveNote = '<i class="fas fa-info-circle" aria-hidden="true"></i><span>Tu cuenta está bloqueada: el progreso se guarda solo en este navegador.</span>';
+        } else {
+            $saveNote = '<i class="fas fa-info-circle" aria-hidden="true"></i><span>Se guarda en este navegador. <a href="/registro">Crea una cuenta</a> o <a href="/login">entra</a> para no perderlo.</span>';
+        }
+        echo '</ol><p class="save-note" data-save-note hidden>' . $saveNote . '</p><div class="playlist-foot" data-progress-reset hidden><button type="button" class="link-button">Desmarcar todos</button></div></aside></div>';
         echo '<script type="application/json" id="phase-videos-data">' . $json . '</script>';
     }
 
@@ -943,16 +1108,39 @@ function profile_page(): void
     $error = flash('error');
     $success = flash('success');
     $html = ($error ? '<p class="notice error">' . e($error) . '</p>' : '') . ($success ? '<p class="notice success">' . e($success) . '</p>' : '');
-    $estado = (bool)$user['acceso_concedido'] ? '<span class="status approved">Aprobada</span>' : '<span class="status pending">Pendiente</span>';
-    $html .= '<div class="profile-summary"><article><strong>Estado</strong>' . $estado . '</article><article><strong>Registro</strong>' . e((string)$user['creado_en']) . '</article><article><strong>Último acceso</strong>' . e((string)($user['ultimo_login_en'] ?? '')) . '</article></div>';
+    $estado = (bool)$user['acceso_concedido'] ? '<span class="status approved">Activa</span>' : '<span class="status pending">Bloqueada</span>';
+    $html .= progress_profile_html($user);
+    $html .= '<h2 class="section-title">Datos de la cuenta</h2><div class="profile-summary"><article><strong>Estado</strong>' . $estado . '</article><article><strong>Registro</strong>' . e((string)$user['creado_en']) . '</article><article><strong>Último acceso</strong>' . e((string)($user['ultimo_login_en'] ?? '')) . '</article></div>';
     $html .= '<form method="post" action="/perfil"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><div class="fields"><div class="field half"><label>Nombre</label><input name="nombre" value="' . e($user['nombre']) . '" required></div><div class="field half"><label>Apellidos</label><input name="apellidos" value="' . e($user['apellidos']) . '" required></div><div class="field half"><label>Email</label><input value="' . e($user['email']) . '" disabled></div><div class="field half"><label>Teléfono</label><input name="telefono" value="' . e($user['telefono']) . '"></div><div class="field half"><label>Contraseña actual</label><input type="password" name="password_actual"></div><div class="field half"><label>Nueva contraseña</label><input type="password" name="password_nueva" minlength="8"></div></div><ul class="actions"><li><input class="primary" type="submit" value="Guardar"></li></ul></form>';
     $html .= user_message_history($user);
     print_section('Mi perfil', $html);
 }
 
+function progress_profile_html(array $user): string
+{
+    if (!(bool)$user['acceso_concedido']) {
+        return '<p class="notice warning">Tu cuenta está bloqueada, así que el progreso no se guarda en ella. Si crees que es un error, <a href="/contacto">escríbenos</a>.</p>';
+    }
+    $summary = progress_summary(progress_ids((int)$user['id']));
+    $done = array_sum(array_column($summary, 'hechos'));
+    $total = array_sum(array_column($summary, 'total'));
+    $fases = recovery_data()['fases'];
+    $html = '<section class="my-progress"><div class="my-progress-head"><h2>Mi progreso</h2><span class="muted">' . $done . ' de ' . $total . ' ejercicios hechos</span></div>';
+    if ($done === 0) {
+        $html .= '<p class="muted">Aún no has marcado ningún ejercicio. Entra en una fase y pulsa <strong>Marcar como hecho</strong> al terminar cada uno.</p>';
+    }
+    $html .= '<ul class="progress-list">';
+    foreach ($summary as $n => $p) {
+        $state = $p['hechos'] === $p['total'] ? ' is-complete' : ($p['hechos'] ? ' in-progress' : '');
+        $html .= '<li><a class="progress-row' . $state . '" href="/fase' . $n . '"><strong>Fase ' . $n . '</strong><span class="muted">' . e($fases[$n]['etapa']) . ' · ' . e($fases[$n]['semanas']) . '</span>'
+            . progress_bar_html($p['hechos'], $p['total']) . '<span class="progress-count">' . $p['hechos'] . '/' . $p['total'] . '</span></a></li>';
+    }
+    return $html . '</ul></section>';
+}
+
 function privacy_page(): void
 {
-    print_section('Privacidad', '<p>Los datos de registro se usan para identificar la cuenta, revisar el acceso y permitir la comunicación con la web.</p><ul><li>Los mensajes de contacto quedan guardados para poder responderlos y gestionarlos desde administración.</li><li>Las cuentas pendientes solo pueden ver las zonas publicas hasta que un administrador apruebe el acceso.</li><li>Puedes pedir la revisión o eliminación de tus datos usando el email de contacto de la web.</li></ul><p><a class="button" href="/cookies">Ver política de cookies</a></p>');
+    print_section('Privacidad', '<p>Los datos de registro se usan para identificar la cuenta, guardar tu progreso y permitir la comunicación con la web.</p><ul><li>Los mensajes de contacto quedan guardados para poder responderlos y gestionarlos desde administración.</li><li>Si creas una cuenta, se guardan los ejercicios que marcas como hechos para que puedas seguir tu progreso. Sin cuenta, esa información se queda solo en tu navegador.</li><li>Puedes pedir la revisión o eliminación de tus datos usando el email de contacto de la web.</li></ul><p><a class="button" href="/cookies">Ver política de cookies</a></p>');
 }
 
 function cookies_page(): void
@@ -967,8 +1155,8 @@ function pending_page(): void
     $email = trim((string)($config['email_contacto'] ?? ''));
     $user = current_user();
     $actions = '<ul class="actions">'
-        . '<li><a href="/index" class="button primary">Volver al inicio</a></li>'
-        . '<li><a href="/presentacion" class="button">Ver presentación</a></li>';
+        . '<li><a href="/fases" class="button primary">Ver las fases</a></li>'
+        . '<li><a href="/perfil" class="button">Mi perfil</a></li>';
     if ($email !== '') {
         $actions .= '<li><a href="mailto:' . e($email) . '" class="button">Email</a></li>';
     }
@@ -978,10 +1166,9 @@ function pending_page(): void
     $actions .= '</ul>';
 
     print_section(
-        'Solicitud enviada',
-        '<p class="notice">Tu cuenta se ha creado correctamente y está pendiente de revisión.</p>'
-        . '<p>Cuando se apruebe la cuenta, podrás entrar a las secciones privadas de la web. Mientras tanto, puedes seguir viendo el inicio y la presentación.</p>'
-        . '<p>Si necesitas consultar el estado de tu solicitud o acelerar la revisión, usa el contacto de la web.</p>'
+        'Estado de la cuenta',
+        '<p class="notice">Ya no hace falta aprobación: todo el contenido de la web es libre y las cuentas nuevas se activan al registrarse.</p>'
+        . '<p>Si tu cuenta aparece como bloqueada en Mi perfil, usa el contacto de la web.</p>'
         . $actions
     );
 }
@@ -990,7 +1177,7 @@ function no_access_page(): void
 {
     $user = current_user();
     $message = $user && !(bool)$user['acceso_concedido']
-        ? 'Tu cuenta está registrada, pero todavía está pendiente de aprobación. Puedes seguir viendo el inicio y la presentación; cuando se apruebe, podrás entrar a las fases y recursos privados.'
+        ? 'Tu cuenta está bloqueada. Puedes seguir viendo toda la web, pero no guardar progreso en tu cuenta.'
         : 'No tienes permiso para ver esta zona.';
 
     status_page('Sin acceso', $message, [['/index', 'Volver al inicio'], ['/presentacion', 'Ver presentación'], ['/contacto', 'Contactar']]);
@@ -1024,7 +1211,7 @@ function contact_page(): void
                     <ul class="actions"><li><input type="submit" value="Enviar mensaje" class="primary"></li></ul>
                 </form>
             <?php else: ?>
-                <p>Para enviar un mensaje tienes que tener una cuenta. Podrás escribir aunque tu cuenta siga pendiente de aprobación.</p>
+                <p>Para enviar un mensaje tienes que tener una cuenta.</p>
                 <ul class="actions">
                     <li><a href="/registro" class="button primary">Regístrate</a></li>
                     <li><a href="/login" class="button">Inicia sesión</a></li>
@@ -1063,7 +1250,8 @@ function render_admin_panel(): void
     $pdo = db();
     $config = site_config();
     $stats = [
-        ['usuarios pendientes', $pdo->query('SELECT COUNT(*) FROM usuarios WHERE acceso_concedido=0')->fetchColumn(), '/admin/usuarios?estado=pendientes'],
+        ['usuarios', $pdo->query('SELECT COUNT(*) FROM usuarios')->fetchColumn(), '/admin/usuarios'],
+        ['con progreso guardado', $pdo->query('SELECT COUNT(DISTINCT usuario_id) FROM progreso')->fetchColumn(), '/admin/usuarios'],
         ['mensajes sin leer', $pdo->query('SELECT COUNT(*) FROM mensajes WHERE leido=0 AND archivado=0')->fetchColumn(), '/admin/mensajes?estado=nuevo'],
         ['mensajes archivados', $pdo->query('SELECT COUNT(*) FROM mensajes WHERE archivado=1')->fetchColumn(), '/admin/mensajes?archivados=1'],
         ['ultima copia', $config['ultima_copia_descargada'] ?: 'pendiente', '/admin/copias'],
@@ -1078,7 +1266,7 @@ function render_admin_panel(): void
             $display = is_numeric($value) ? '(' . (int)$value . ')' : (string)$value;
             echo '<a class="dashboard-card" href="' . e($href) . '"><span><strong>' . e($display) . '</strong> ' . e($label) . '</span></a>';
         }
-        echo '</div><div class="dashboard-actions-grid"><a class="button dashboard-action-button" href="/admin/solicitudes">Solicitudes</a> <a class="button dashboard-action-button" href="/admin/usuarios">Usuarios</a> <a class="button dashboard-action-button" href="/admin/mensajes">Mensajes</a> <a class="button dashboard-action-button" href="/admin/configuracion">Contacto</a> <a class="button dashboard-action-button" href="/admin/email">Email</a> <a class="button dashboard-action-button" href="/admin/mantenimiento">Mantenimiento</a> <a class="button dashboard-action-button" href="/admin/historial">Historial</a> <a class="button dashboard-action-button" href="/admin/copias">Copias</a></div></div></section></div>';
+        echo '</div><div class="dashboard-actions-grid"> <a class="button dashboard-action-button" href="/admin/usuarios">Usuarios</a> <a class="button dashboard-action-button" href="/admin/mensajes">Mensajes</a> <a class="button dashboard-action-button" href="/admin/configuracion">Contacto</a> <a class="button dashboard-action-button" href="/admin/email">Email</a> <a class="button dashboard-action-button" href="/admin/mantenimiento">Mantenimiento</a> <a class="button dashboard-action-button" href="/admin/historial">Historial</a> <a class="button dashboard-action-button" href="/admin/copias">Copias</a></div></div></section></div>';
     });
 }
 
@@ -1086,10 +1274,10 @@ function render_admin_pending_requests(): void
 {
     $users = db()->query('SELECT * FROM usuarios WHERE acceso_concedido=0 ORDER BY creado_en DESC')->fetchAll();
     render_layout('Solicitudes', 'usuarios', function () use ($users) {
-        echo '<div id="main" class="alt"><section><div class="inner"><header class="major"><h1>Solicitudes pendientes</h1></header>' . notices() . admin_back_to_panel();
+        echo '<div id="main" class="alt"><section><div class="inner"><header class="major"><h1>Cuentas bloqueadas</h1></header>' . notices() . admin_back_to_panel();
         echo '<table><thead><tr><th>Usuario</th><th>Motivo / notas</th><th>Fecha</th><th>Acciones</th></tr></thead><tbody>';
         foreach ($users as $u) {
-            echo '<tr><td><strong>' . e($u['nombre'] . ' ' . $u['apellidos']) . '</strong><br><small>' . e($u['email']) . '</small><br>' . user_status_badges($u) . '</td><td>' . e((string)$u['observaciones']) . '</td><td>' . e((string)$u['creado_en']) . '</td><td><a class="button small" href="/admin/usuarios/' . (int)$u['id'] . '/editar">Editar</a> ' . admin_post_button('/admin/usuarios/' . (int)$u['id'] . '/conceder', 'Conceder', '/admin/solicitudes') . ' ' . admin_post_button('/admin/usuarios/' . (int)$u['id'] . '/borrar', 'Borrar', '/admin/solicitudes') . '</td></tr>';
+            echo '<tr><td><strong>' . e($u['nombre'] . ' ' . $u['apellidos']) . '</strong><br><small>' . e($u['email']) . '</small><br>' . user_status_badges($u) . '</td><td>' . e((string)$u['observaciones']) . '</td><td>' . e((string)$u['creado_en']) . '</td><td><a class="button small" href="/admin/usuarios/' . (int)$u['id'] . '/editar">Editar</a> ' . admin_post_button('/admin/usuarios/' . (int)$u['id'] . '/conceder', 'Activar', '/admin/solicitudes') . ' ' . admin_post_button('/admin/usuarios/' . (int)$u['id'] . '/borrar', 'Borrar', '/admin/solicitudes') . '</td></tr>';
         }
         echo '</tbody></table></div></section></div>';
     });
@@ -1118,12 +1306,18 @@ function render_admin_users(): void
     $stmt = db()->prepare($sql);
     $stmt->execute($params);
     $users = $stmt->fetchAll();
-    render_layout('Usuarios', 'usuarios', function () use ($users, $q, $estado) {
+    $valid = array_flip(assigned_video_ids());
+    $doneBy = [];
+    foreach (db()->query('SELECT usuario_id, video_id FROM progreso') as $row) {
+        if (isset($valid[$row['video_id']])) $doneBy[(int)$row['usuario_id']] = ($doneBy[(int)$row['usuario_id']] ?? 0) + 1;
+    }
+    $totalVideos = count($valid);
+    render_layout('Usuarios', 'usuarios', function () use ($users, $q, $estado, $doneBy, $totalVideos) {
         echo '<div id="main" class="alt"><section><div class="inner"><header class="major"><h1>Usuarios</h1></header>' . notices();
         echo '<ul class="actions"><li><a class="button" href="/admin">Volver al panel</a></li></ul>';
-        echo '<form method="get" class="admin-filter-form"><input name="q" value="' . e($q) . '" placeholder="Buscar"><select name="estado"><option value="">Todos</option><option value="pendientes" ' . ($estado === 'pendientes' ? 'selected' : '') . '>Pendientes</option><option value="aprobados" ' . ($estado === 'aprobados' ? 'selected' : '') . '>Aprobados</option><option value="sin-confirmar" ' . ($estado === 'sin-confirmar' ? 'selected' : '') . '>Sin confirmar email</option><option value="admins" ' . ($estado === 'admins' ? 'selected' : '') . '>Admins</option></select><ul class="actions"><li><input class="primary" type="submit" value="Filtrar"></li><li><a class="button" href="/admin/usuarios">Limpiar</a></li><li><a class="button" href="/admin/usuarios/exportar?q=' . urlencode($q) . '">Exportar CSV</a></li></ul></form><table><thead><tr><th>Usuario</th><th>Rol</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>';
+        echo '<form method="get" class="admin-filter-form"><input name="q" value="' . e($q) . '" placeholder="Buscar"><select name="estado"><option value="">Todos</option><option value="aprobados" ' . ($estado === 'aprobados' ? 'selected' : '') . '>Activas</option><option value="pendientes" ' . ($estado === 'pendientes' ? 'selected' : '') . '>Bloqueadas</option><option value="sin-confirmar" ' . ($estado === 'sin-confirmar' ? 'selected' : '') . '>Sin confirmar email</option><option value="admins" ' . ($estado === 'admins' ? 'selected' : '') . '>Admins</option></select><ul class="actions"><li><input class="primary" type="submit" value="Filtrar"></li><li><a class="button" href="/admin/usuarios">Limpiar</a></li><li><a class="button" href="/admin/usuarios/exportar?q=' . urlencode($q) . '">Exportar CSV</a></li></ul></form><table><thead><tr><th>Usuario</th><th>Rol</th><th>Estado</th><th>Progreso</th><th>Acciones</th></tr></thead><tbody>';
         foreach ($users as $u) {
-            echo '<tr><td><strong>' . e($u['nombre'] . ' ' . $u['apellidos']) . '</strong><br><small>' . e($u['email']) . '</small></td><td>' . user_role_badge($u) . '</td><td>' . user_status_badges($u) . '</td><td><a class="button small" href="/admin/usuarios/' . (int)$u['id'] . '/editar">Editar</a> ' . admin_post_button('/admin/usuarios/' . (int)$u['id'] . '/' . ((bool)$u['acceso_concedido'] ? 'revocar' : 'conceder'), (bool)$u['acceso_concedido'] ? 'Revocar' : 'Conceder') . ' ' . admin_post_button('/admin/usuarios/' . (int)$u['id'] . '/borrar', 'Borrar') . '</td></tr>';
+            echo '<tr><td><strong>' . e($u['nombre'] . ' ' . $u['apellidos']) . '</strong><br><small>' . e($u['email']) . '</small></td><td>' . user_role_badge($u) . '</td><td>' . user_status_badges($u) . '</td><td class="nowrap">' . progress_bar_html($doneBy[(int)$u['id']] ?? 0, $totalVideos) . ' <small>' . ($doneBy[(int)$u['id']] ?? 0) . '/' . $totalVideos . '</small></td><td><a class="button small" href="/admin/usuarios/' . (int)$u['id'] . '/editar">Editar</a> ' . admin_post_button('/admin/usuarios/' . (int)$u['id'] . '/' . ((bool)$u['acceso_concedido'] ? 'revocar' : 'conceder'), (bool)$u['acceso_concedido'] ? 'Bloquear' : 'Activar') . ' ' . admin_post_button('/admin/usuarios/' . (int)$u['id'] . '/borrar', 'Borrar') . '</td></tr>';
         }
         echo '</tbody></table></div></section></div>';
     });
@@ -1135,8 +1329,30 @@ function render_admin_user_edit(int $id): void
     if (!$u) redirect_to('/admin/usuarios');
     render_layout('Editar usuario', 'usuarios', function () use ($u) {
         echo '<div id="main" class="alt"><section><div class="inner"><header class="major"><h1>Editar usuario</h1></header>' . notices();
-        echo '<form method="post" action="/admin/usuarios/' . (int)$u['id'] . '/editar"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><div class="fields"><div class="field half"><label>Nombre</label><input name="nombre" value="' . e($u['nombre']) . '"></div><div class="field half"><label>Apellidos</label><input name="apellidos" value="' . e($u['apellidos']) . '"></div><div class="field"><label>Email</label><input name="email" value="' . e($u['email']) . '"></div><div class="field half"><label>Teléfono</label><input name="telefono" value="' . e($u['telefono']) . '"></div><div class="field half"><label>Rol</label><select name="role"><option ' . ($u['role'] === 'USER' ? 'selected' : '') . '>USER</option><option ' . ($u['role'] === 'ADMIN' ? 'selected' : '') . '>ADMIN</option></select></div><div class="field half"><input type="checkbox" id="acc" name="acceso_concedido" ' . ((bool)$u['acceso_concedido'] ? 'checked' : '') . '><label for="acc">Acceso concedido</label></div><div class="field half"><input type="checkbox" id="emailok" name="email_verificado" ' . (!isset($u['email_verificado']) || (bool)$u['email_verificado'] ? 'checked' : '') . '><label for="emailok">Email confirmado</label></div><div class="field"><label>Observaciones</label><textarea name="observaciones">' . e($u['observaciones']) . '</textarea></div><div class="field"><label>Nueva contraseña</label><input type="password" name="password_nueva"></div></div><ul class="actions"><li><input class="primary" type="submit" value="Guardar"></li><li><a class="button" href="/admin/usuarios">Volver a usuarios</a></li><li><a class="button" href="/admin">Volver al panel</a></li></ul></form></div></section></div>';
+        echo '<form method="post" action="/admin/usuarios/' . (int)$u['id'] . '/editar"><input type="hidden" name="_csrf" value="' . csrf_token() . '"><div class="fields"><div class="field half"><label>Nombre</label><input name="nombre" value="' . e($u['nombre']) . '"></div><div class="field half"><label>Apellidos</label><input name="apellidos" value="' . e($u['apellidos']) . '"></div><div class="field"><label>Email</label><input name="email" value="' . e($u['email']) . '"></div><div class="field half"><label>Teléfono</label><input name="telefono" value="' . e($u['telefono']) . '"></div><div class="field half"><label>Rol</label><select name="role"><option ' . ($u['role'] === 'USER' ? 'selected' : '') . '>USER</option><option ' . ($u['role'] === 'ADMIN' ? 'selected' : '') . '>ADMIN</option></select></div><div class="field half"><input type="checkbox" id="acc" name="acceso_concedido" ' . ((bool)$u['acceso_concedido'] ? 'checked' : '') . '><label for="acc">Cuenta activa (guarda progreso)</label></div><div class="field half"><input type="checkbox" id="emailok" name="email_verificado" ' . (!isset($u['email_verificado']) || (bool)$u['email_verificado'] ? 'checked' : '') . '><label for="emailok">Email confirmado</label></div><div class="field"><label>Observaciones</label><textarea name="observaciones">' . e($u['observaciones']) . '</textarea></div><div class="field"><label>Nueva contraseña</label><input type="password" name="password_nueva"></div></div><ul class="actions"><li><input class="primary" type="submit" value="Guardar"></li><li><a class="button" href="/admin/usuarios">Volver a usuarios</a></li><li><a class="button" href="/admin">Volver al panel</a></li></ul></form>' . admin_user_progress_html($u) . '</div></section></div>';
     });
+}
+
+// Progreso de un usuario por fase (en la ficha de admin)
+function admin_user_progress_html(array $u): string
+{
+    $done = progress_ids((int)$u['id']);
+    $summary = progress_summary($done);
+    $fases = recovery_data()['fases'];
+    $html = '<section class="my-progress admin-progress"><div class="my-progress-head"><h2>Progreso</h2><span class="muted">' . count($done) . ' de ' . array_sum(array_column($summary, 'total')) . ' ejercicios hechos</span></div><ul class="progress-list">';
+    foreach ($summary as $n => $p) {
+        $state = $p['hechos'] === $p['total'] ? ' is-complete' : ($p['hechos'] ? ' in-progress' : '');
+        $titles = array_column(array_filter(phase_videos($n), fn($v) => in_array($v['id'], $done, true)), 'titulo');
+        $html .= '<li><div class="progress-row' . $state . '"><strong>Fase ' . $n . '</strong><span class="muted">' . e($fases[$n]['etapa']) . ' · ' . e($fases[$n]['semanas']) . '</span>'
+            . progress_bar_html($p['hechos'], $p['total']) . '<span class="progress-count">' . $p['hechos'] . '/' . $p['total'] . '</span></div>';
+        if ($titles) {
+            $html .= '<details class="progress-detail"><summary>Ver ejercicios hechos</summary><ul>';
+            foreach ($titles as $t) $html .= '<li>' . e($t) . '</li>';
+            $html .= '</ul></details>';
+        }
+        $html .= '</li>';
+    }
+    return $html . '</ul></section>';
 }
 
 function render_admin_messages(): void
@@ -1331,7 +1547,7 @@ function export_users(): never
     header('Content-Disposition: attachment; filename="usuarios.csv"');
     $out = fopen('php://output', 'w');
     fputcsv($out, ['fecha','nombre','apellidos','email','telefono','rol','acceso','email_confirmado','observaciones']);
-    foreach (db()->query('SELECT * FROM usuarios ORDER BY creado_en DESC') as $u) fputcsv($out, [$u['creado_en'],$u['nombre'],$u['apellidos'],$u['email'],$u['telefono'],$u['role'],(bool)$u['acceso_concedido']?'concedido':'pendiente',(!isset($u['email_verificado']) || (bool)$u['email_verificado'])?'true':'false',$u['observaciones']]);
+    foreach (db()->query('SELECT * FROM usuarios ORDER BY creado_en DESC') as $u) fputcsv($out, [$u['creado_en'],$u['nombre'],$u['apellidos'],$u['email'],$u['telefono'],$u['role'],(bool)$u['acceso_concedido']?'activa':'bloqueada',(!isset($u['email_verificado']) || (bool)$u['email_verificado'])?'true':'false',$u['observaciones']]);
     exit;
 }
 
@@ -1453,7 +1669,7 @@ function create_internal_admin_message(string $title, string $email, string $mes
 function user_status_badges(array $user): string
 {
     $badges = [];
-    $badges[] = (bool)$user['acceso_concedido'] ? '<span class="status approved">Aprobado</span>' : '<span class="status pending">Pendiente</span>';
+    $badges[] = (bool)$user['acceso_concedido'] ? '<span class="status approved">Activa</span>' : '<span class="status pending">Bloqueada</span>';
     $badges[] = (!isset($user['email_verificado']) || (bool)$user['email_verificado']) ? '<span class="status approved">Email ok</span>' : '<span class="status warning">Email sin confirmar</span>';
     return implode(' ', $badges);
 }
