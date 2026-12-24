@@ -699,7 +699,7 @@ function story_data(): array
 {
     static $data = null;
     if ($data === null) {
-        $data = require __DIR__ . '/app/historia.php';
+        $data = load_data_file(__DIR__ . '/app/historia.php');
         $data['publica'] = (bool)($data['publica'] ?? false);
     }
     return $data;
@@ -902,7 +902,7 @@ function recovery_data(): array
 {
     static $data = null;
     if ($data === null) {
-        $data = require __DIR__ . '/app/videos.php';
+        $data = load_data_file(__DIR__ . '/app/videos.php');
     }
     return $data;
 }
