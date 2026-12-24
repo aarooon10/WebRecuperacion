@@ -1,3 +1,4 @@
+// Plan de recuperacion: codigo del navegador
 // Plan de recuperacion: menu movil y visor de ejercicios de cada fase.
 (function () {
     'use strict';
