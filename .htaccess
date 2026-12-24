@@ -6,7 +6,7 @@ DirectoryIndex index.php
 RedirectMatch 404 ^/(app|storage|templates|_copia[^/]*|_para_borrar)(/|$)
 RedirectMatch 404 \.(sql|md|zip|ps1|scss|gitkeep)$
 RedirectMatch 404 /\.(git|agents|github)(/|$)
-RedirectMatch 404 /\.ftp-deploy-sync-state\.json$
+RedirectMatch 404 /\.(ftp-deploy-sync-state\.json$|subiendo\.)
 
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
