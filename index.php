@@ -831,10 +831,18 @@ function home_page(): void
     $data = recovery_data();
     $assigned = array_filter($data['videos'], fn($v) => $v['fase'] !== null);
     $totalVideos = count($assigned);
-    $withSheet = count(array_filter($assigned, fn($v) => trim($v['objetivo'] . $v['series'] . $v['precauciones']) !== ''));
-    // Solo se promete la ficha cuando la mayoria de ejercicios la tienen
-    $videoText = $withSheet >= $totalVideos / 2
-        ? $totalVideos . ' vídeos con objetivo, series y precauciones.'
+    // Solo se promete un dato de la ficha cuando la mayoria de ejercicios lo tienen
+    $fields = [];
+    foreach (['objetivo' => 'objetivo', 'series' => 'series', 'precauciones' => 'precauciones'] as $key => $label) {
+        if (count(array_filter($assigned, fn($v) => trim((string)($v[$key] ?? '')) !== '')) >= $totalVideos / 2) $fields[] = $label;
+    }
+    $fieldText = match (count($fields)) {
+        0 => '',
+        1 => $fields[0],
+        default => implode(', ', array_slice($fields, 0, -1)) . ' y ' . end($fields),
+    };
+    $videoText = $fieldText !== ''
+        ? $totalVideos . ' vídeos de ejercicios, cada uno con su ' . $fieldText . '.'
         : $totalVideos . ' vídeos de ejercicios, ordenados por fase.';
     $story = story_visible() ? story_data() : null;
     ?><div id="main"><div class="inner">
