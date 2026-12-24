@@ -1,14 +1,13 @@
 # Sube la web a InfinityFree por FTP cada vez que cambia la rama main.
 #
-# Configuracion (una sola vez), en GitHub: Settings > Secrets and variables > Actions >
-# New repository secret, crea estos tres:
-#   FTP_SERVER    -> el "FTP Hostname" de InfinityFree (p. ej. ftpupload.net)
-#   FTP_USERNAME  -> el "FTP Username" (p. ej. if0_12345678)
-#   FTP_PASSWORD  -> la contrasena FTP (la de la cuenta de hosting, no la de InfinityFree)
+# Configuracion (una sola vez), en GitHub: Settings > Secrets and variables > Actions:
+#   FTP_SERVER, FTP_USERNAME, FTP_PASSWORD (los "FTP Details" de InfinityFree).
 # Mientras no existan, el trabajo se salta sin dar error.
 #
-# Solo sube archivos que han cambiado y nunca borra nada del servidor:
-# app/config.php (que no esta en git) se queda como esta.
+# Cada archivo se sube con un nombre temporal y se renombra al terminar
+# (xfer:use-temp-file). Asi nadie puede leer un archivo a medias: si eso pasa,
+# OPcache se queda con la version rota y la web da error 500.
+# Nunca borra nada del servidor: app/config.php (que no esta en git) se queda como esta.
 
 name: Desplegar en InfinityFree
 
@@ -40,17 +39,24 @@ jobs:
       - uses: actions/checkout@v4
         if: steps.check.outputs.configurado == 'si'
 
-      - name: Subir por FTP
+      - name: Subir por FTP (archivo temporal + renombrar)
         if: steps.check.outputs.configurado == 'si'
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          server-dir: /htdocs/
-          exclude: |
-            **/.git*
-            **/.git*/**
-            .github/**
-            README.md
-            DocRecursos/README_PHP.md
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          sudo apt-get install -y -qq lftp >/dev/null
+          lftp --env-password -u "$FTP_USERNAME" "$FTP_SERVER" -e "
+            set ftp:ssl-allow no;
+            set ftp:passive-mode on;
+            set net:max-retries 3;
+            set net:timeout 30;
+            set xfer:use-temp-file yes;
+            set xfer:temp-file-name .subiendo.*;
+            mirror --reverse --verbose --parallel=2 \
+              --exclude-glob .git/ --exclude-glob .github/ \
+              --exclude-glob .gitignore --exclude-glob README.md \
+              --exclude-glob DocRecursos/README_PHP.md \
+              ./ /htdocs/;
+            quit"
