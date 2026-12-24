@@ -699,7 +699,7 @@ function story_data(): array
 {
     static $data = null;
     if ($data === null) {
-        $data = load_data_file(__DIR__ . '/app/historia.php');
+        $data = require __DIR__ . '/app/historia.php';
         $data['publica'] = (bool)($data['publica'] ?? false);
     }
     return $data;
@@ -831,18 +831,10 @@ function home_page(): void
     $data = recovery_data();
     $assigned = array_filter($data['videos'], fn($v) => $v['fase'] !== null);
     $totalVideos = count($assigned);
-    // Solo se promete un dato de la ficha cuando la mayoria de ejercicios lo tienen
-    $fields = [];
-    foreach (['objetivo' => 'objetivo', 'series' => 'series', 'precauciones' => 'precauciones'] as $key => $label) {
-        if (count(array_filter($assigned, fn($v) => trim((string)($v[$key] ?? '')) !== '')) >= $totalVideos / 2) $fields[] = $label;
-    }
-    $fieldText = match (count($fields)) {
-        0 => '',
-        1 => $fields[0],
-        default => implode(', ', array_slice($fields, 0, -1)) . ' y ' . end($fields),
-    };
-    $videoText = $fieldText !== ''
-        ? $totalVideos . ' vídeos de ejercicios, cada uno con su ' . $fieldText . '.'
+    $withSheet = count(array_filter($assigned, fn($v) => trim($v['objetivo'] . $v['series'] . $v['precauciones']) !== ''));
+    // Solo se promete la ficha cuando la mayoria de ejercicios la tienen
+    $videoText = $withSheet >= $totalVideos / 2
+        ? $totalVideos . ' vídeos con objetivo, series y precauciones.'
         : $totalVideos . ' vídeos de ejercicios, ordenados por fase.';
     $story = story_visible() ? story_data() : null;
     ?><div id="main"><div class="inner">
@@ -902,7 +894,7 @@ function recovery_data(): array
 {
     static $data = null;
     if ($data === null) {
-        $data = load_data_file(__DIR__ . '/app/videos.php');
+        $data = require __DIR__ . '/app/videos.php';
     }
     return $data;
 }
