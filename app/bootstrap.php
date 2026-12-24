@@ -124,6 +124,22 @@ SQL);
     }
 }
 
+// Carga un archivo de datos (app/videos.php, app/historia.php) que devuelve un array.
+// Si se leyo a medias durante una subida y OPcache guardo esa version, se descarta y se vuelve a leer.
+function load_data_file(string $file): array
+{
+    $data = require $file;
+    if (!is_array($data) && function_exists('opcache_invalidate')) {
+        opcache_invalidate($file, true);
+        clearstatcache(true, $file);
+        $data = require $file;
+    }
+    if (!is_array($data)) {
+        throw new RuntimeException('No se pudo leer ' . basename($file) . '. Vuelve a cargar la página en unos segundos.');
+    }
+    return $data;
+}
+
 function e(?string $value): string
 {
     return htmlspecialchars($value ?? '', ENT_QUOTES, 'UTF-8');
