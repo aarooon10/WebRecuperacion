@@ -392,22 +392,17 @@ function valid_email(string $email): bool
 
 function page_catalog(): array
 {
-    return [
+    // Las fases salen de app/videos.php, asi el buscador usa los mismos nombres que la web
+    $fases = [];
+    foreach (load_data_file(__DIR__ . '/videos.php')['fases'] as $n => $f) {
+        $fases[] = ['tipo' => 'Fases', 'titulo' => 'Fase ' . $n, 'descripcion' => $f['etapa'] . ' (' . $f['semanas'] . ').', 'url' => '/fase' . $n, 'texto' => 'Fase ' . $n . ' ' . $f['etapa'] . ' ' . $f['semanas'] . ' ' . $f['descripcion'] . ' videos ejercicios'];
+    }
+    return array_merge([
         ['tipo' => 'Pública', 'titulo' => 'Inicio', 'descripcion' => 'Página principal de la web.', 'url' => '/index', 'texto' => 'Plan de recuperación fases recursos consejos proceso paso a paso'],
-        ['tipo' => 'Pública', 'titulo' => 'Presentación', 'descripcion' => 'Qué es la guía y preguntas frecuentes.', 'url' => '/presentacion', 'texto' => 'Presentacion preguntas frecuentes faq acceso cuenta aprobacion'],
+        ['tipo' => 'Pública', 'titulo' => 'Presentación', 'descripcion' => 'Qué es la guía y preguntas frecuentes.', 'url' => '/presentacion', 'texto' => 'Presentacion preguntas frecuentes faq cuenta registro progreso'],
         ['tipo' => 'Pública', 'titulo' => 'Contacto', 'descripcion' => 'Escríbenos si tienes dudas.', 'url' => '/contacto', 'texto' => 'Contacto mensaje email whatsapp dudas'],
         ['tipo' => 'Fases', 'titulo' => 'Fases', 'descripcion' => 'Resumen de todas las fases.', 'url' => '/fases', 'texto' => 'Fases recuperación semana ejercicios organizados'],
-        ['tipo' => 'Fases', 'titulo' => 'Fase 0', 'descripcion' => 'Pre-operatorio (Semanas -2 a 0).', 'url' => '/fase0', 'texto' => 'Fase 0 Pre-operatorio Semanas -2 a 0 videos ejercicios'],
-        ['tipo' => 'Fases', 'titulo' => 'Fase 1', 'descripcion' => 'Post-operatorio (Semanas 0 a 6).', 'url' => '/fase1', 'texto' => 'Fase 1 Post-operatorio Semanas 0 a 6 videos ejercicios'],
-        ['tipo' => 'Fases', 'titulo' => 'Fase 2', 'descripcion' => 'Post-operatorio (Semanas 6 a 8).', 'url' => '/fase2', 'texto' => 'Fase 2 Post-operatorio Semanas 6 a 8 videos ejercicios'],
-        ['tipo' => 'Fases', 'titulo' => 'Fase 3', 'descripcion' => 'Post-operatorio (Semanas 8 a 12).', 'url' => '/fase3', 'texto' => 'Fase 3 Post-operatorio Semanas 8 a 12 videos ejercicios'],
-        ['tipo' => 'Fases', 'titulo' => 'Fase 4', 'descripcion' => 'Post-operatorio (Semanas 12 a 20).', 'url' => '/fase4', 'texto' => 'Fase 4 Post-operatorio Semanas 12 a 20 videos ejercicios'],
-        ['tipo' => 'Fases', 'titulo' => 'Fase 5', 'descripcion' => 'Post-operatorio (Semanas 20 a 24).', 'url' => '/fase5', 'texto' => 'Fase 5 Post-operatorio Semanas 20 a 24 videos ejercicios'],
-        ['tipo' => 'Fases', 'titulo' => 'Fase 6', 'descripcion' => 'Post-operatorio (Semanas 24 a 32).', 'url' => '/fase6', 'texto' => 'Fase 6 Post-operatorio Semanas 24 a 32 videos ejercicios'],
-        ['tipo' => 'Fases', 'titulo' => 'Fase 7', 'descripcion' => 'Return to train (Semanas 32 a 36).', 'url' => '/fase7', 'texto' => 'Fase 7 Return to train Semanas 32 a 36 videos ejercicios'],
-        ['tipo' => 'Fases', 'titulo' => 'Fase 8', 'descripcion' => 'Return to play (Semanas 36 a 40).', 'url' => '/fase8', 'texto' => 'Fase 8 Return to play Semanas 36 a 40 videos ejercicios'],
-        ['tipo' => 'Fases', 'titulo' => 'Fase 9', 'descripcion' => 'Return to complete (Semana 40 en adelante).', 'url' => '/fase9', 'texto' => 'Fase 9 Return to complete Semana 40 en adelante videos ejercicios'],
         ['tipo' => 'Recursos', 'titulo' => 'Recursos', 'descripcion' => 'Vídeos, PDFs, enlaces e imágenes.', 'url' => '/recursos', 'texto' => 'Recursos video pdf documento imagen apoyo'],
         ['tipo' => 'Consejos', 'titulo' => 'Consejos', 'descripcion' => 'Consejos sobre ejercicios.', 'url' => '/consejos', 'texto' => 'Consejos ejercicios ayuda seguridad constancia'],
-    ];
+    ], $fases);
 }

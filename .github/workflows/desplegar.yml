@@ -54,3 +54,4 @@ jobs:
             .github/**
             README.md
             DocRecursos/README_PHP.md
+            docs/**
