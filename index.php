@@ -13,6 +13,9 @@ try {
 }
 
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) ?: '/';
+// Las paginas cambian con cada subida y con la sesion: que el navegador pregunte siempre
+// al servidor en vez de enseñar una copia guardada (el CSS y el JS llevan ?v= y si se guardan).
+header('Cache-Control: no-cache, must-revalidate');
 $method = $_SERVER['REQUEST_METHOD'];
 
 if ($method === 'POST') {
@@ -516,6 +519,18 @@ function render_layout(string $title, string $current, callable $content): void
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#0f766e" />
+    <?php $desc = page_description($current); $pageUrl = base_url() . (parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/'); ?>
+    <meta name="description" content="<?= e($desc) ?>" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="<?= e(APP_NAME) ?>" />
+    <meta property="og:title" content="<?= e($title) ?> - <?= e(APP_NAME) ?>" />
+    <meta property="og:description" content="<?= e($desc) ?>" />
+    <meta property="og:url" content="<?= e($pageUrl) ?>" />
+    <meta property="og:image" content="<?= e(base_url()) ?>/assets/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:locale" content="es_ES" />
+    <meta name="twitter:card" content="summary_large_image" />
     <?php if ($current === 'historia' && !story_data()['publica']): ?>
     <meta name="robots" content="noindex, nofollow" />
     <?php endif; ?>
@@ -584,6 +599,26 @@ function render_layout(string $title, string $current, callable $content): void
 <script src="<?= asset_url('/assets/js/app.js') ?>"></script>
 </body>
 </html><?php
+}
+
+// Descripcion para buscadores y para la vista previa al compartir el enlace
+function page_description(string $page): string
+{
+    $default = 'Guía gratuita para la recuperación del ligamento cruzado anterior: diez fases, desde el pre-operatorio hasta la vuelta completa, con vídeos de cada ejercicio.';
+    if (preg_match('/^fase(\d)$/', $page, $m)) {
+        $f = recovery_data()['fases'][(int)$m[1]] ?? null;
+        if ($f) {
+            $n = count(phase_videos((int)$m[1]));
+            return 'Fase ' . $m[1] . ' de la recuperación de LCA: ' . $f['etapa'] . ' (' . strtolower($f['semanas']) . '). ' . $f['descripcion'] . ($n ? ' ' . $n . ' ' . ($n === 1 ? 'ejercicio' : 'ejercicios') . ' en vídeo.' : '');
+        }
+    }
+    return match ($page) {
+        'fases' => 'Las diez fases de la recuperación del ligamento cruzado anterior, con las semanas orientativas y los ejercicios en vídeo de cada una.',
+        'consejos' => 'Pautas generales para progresar en la recuperación del ligamento cruzado anterior sin forzar la rodilla.',
+        'presentacion' => 'Qué es esta guía de recuperación de LCA, cómo usarla y para qué sirve crear una cuenta.',
+        'historia' => (string)(story_data()['subtitulo'] ?? $default),
+        default => $default,
+    };
 }
 
 function menu_link(string $href, string $label, bool $active): void
@@ -933,6 +968,7 @@ function phases_page(): void
     $data = recovery_data();
     echo '<div id="main"><section><div class="inner">' . notices();
     echo '<header class="major"><h1>Fases de recuperación</h1><p>Diez etapas, desde la preparación antes de la cirugía hasta la vuelta completa a la actividad. Las semanas son orientativas: avanza cuando lo indique tu fisioterapeuta.</p></header>';
+    echo '<p class="notice warning care-note"><i class="fas fa-user-md" aria-hidden="true"></i> <span>Esta guía es orientativa y <strong>no sustituye la valoración de tu fisioterapeuta o médico</strong>. Cada recuperación es distinta: consulta antes de empezar una fase nueva.</span></p>';
     echo '<ol class="timeline">';
     foreach ($data['fases'] as $n => $f) {
         $phaseVideos = phase_videos((int)$n);
@@ -967,6 +1003,11 @@ function phase_page(string $page): void
         . '<div class="phase-meta"><span class="chip"><i class="far fa-calendar" aria-hidden="true"></i>' . e($fase['semanas']) . '</span>'
         . '<span class="chip' . ($videos ? ' accent' : '') . '"><i class="fas fa-play" aria-hidden="true"></i>' . ($videos ? count($videos) . ' ' . (count($videos) === 1 ? 'ejercicio' : 'ejercicios') : 'Sin vídeos todavía') . '</span></div>'
         . '<p class="lead">' . e($fase['descripcion']) . '</p></div>';
+
+    // Mientras los ejercicios no tengan series, se avisa arriba de que no hay pautas personalizadas
+    if ($videos && !array_filter($videos, fn($v) => trim((string)($v['series'] ?? '')) !== '')) {
+        echo '<p class="notice warning care-note"><i class="fas fa-user-md" aria-hidden="true"></i> <span><strong>Antes de empezar:</strong> estos ejercicios no incluyen series ni pautas personalizadas. Pregunta a tu fisioterapeuta cuántas repeticiones hacer, cuáles te convienen ahora y cuándo pasar a la siguiente fase.</span></p>';
+    }
 
     $safetyNote = '<p class="safety-note"><i class="fas fa-info-circle" aria-hidden="true"></i><span>Esta guía no sustituye a tu fisioterapeuta. Si aparece dolor fuerte, inflamación o bloqueo, para y consúltalo.</span></p>';
 
