@@ -52,6 +52,7 @@ jobs:
             **/.git*
             **/.git*/**
             .github/**
+            .claude/**
             README.md
             DocRecursos/README_PHP.md
             docs/**
