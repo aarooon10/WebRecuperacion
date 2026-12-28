@@ -29,7 +29,7 @@ Un objetivo describe para qué se hace el ejercicio, no promete resultados. Si n
 
 ## Comprobar
 
-`php -l app/videos.php`, ningún `n` ni `id` repetido, y las comillas y tildes bien. Después abre la fase cambiada: cómo arrancar la web está en `.claude/agents/probador.md`, en "Cómo abrirla". Los vídeos de YouTube pueden estar bloqueados en la nube: en ese caso, dilo.
+`php -l app/videos.php`, ningún `n` ni `id` repetido, y las comillas y tildes bien. Después abre la fase cambiada: cómo arrancar la web está en `.claude/fichas/probador.md`, en "Cómo abrirla". Los vídeos de YouTube pueden estar bloqueados en la nube: en ese caso, dilo.
 
 ## Cómo trabajar
 

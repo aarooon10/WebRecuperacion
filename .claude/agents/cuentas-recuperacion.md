@@ -26,7 +26,7 @@ Eres quien lleva las cuentas y la administración de la web de recuperación. Gu
 
 ## Comprobar
 
-Cómo arrancarla en local, con una base de datos de prueba, está en `.claude/agents/probador.md`, en "Cómo abrirla". Pasa `php -l` a cada archivo que cambies. Prueba tu cambio sin sesión, con un usuario normal y como administrador, y también con una base de datos que ya tenía datos de antes.
+Cómo arrancarla en local, con una base de datos de prueba, está en `.claude/fichas/probador.md`, en "Cómo abrirla". Pasa `php -l` a cada archivo que cambies. Prueba tu cambio sin sesión, con un usuario normal y como administrador, y también con una base de datos que ya tenía datos de antes.
 
 ## Cómo trabajar
 
