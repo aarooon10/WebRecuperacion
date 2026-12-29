@@ -299,6 +299,13 @@ a.route-step:hover { color: var(--text); text-decoration: none; }
 .route-step.is-complete .route-status { color: var(--ok); }
 .route-more { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0; font-weight: 600; font-size: .95rem; }
 .route-more i { font-size: .8em; margin-left: 4px; }
+/* Sin sitio para 10 columnas, "Post-operatorio" se monta sobre el de al lado: dos filas de 5 */
+@media (min-width: 861px) and (max-width: 1120px) {
+    .route-map { grid-template-columns: repeat(5, minmax(0, 1fr)); row-gap: 8px; }
+    .route-map::before { display: none; }
+}
+/* Con 10 columnas, letra un poco menor para dejar hueco entre rotulos */
+@media (min-width: 1121px) { .route-text strong { font-size: .8rem; } }
 @media (max-width: 860px) {
     .route-map { grid-template-columns: 1fr; gap: 4px; }
     .route-map::before { left: 19px; right: auto; top: 20px; bottom: 20px; width: 2px; height: auto; }
